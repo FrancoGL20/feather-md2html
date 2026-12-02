@@ -19,12 +19,15 @@ from md2html.core.compiler.ast_nodes import (
 from md2html.core.compiler.inline_parser import (
     clean_markdown_inline,
     escape,
+    escape_attr,
     highlight_code_block,
     inline_formatting,
+    silence_highlighted_code,
     slugify,
 )
 from md2html.core.compiler.math_protector import (
     _TOKEN_BLOCK_PREFIX,
+    _TOKEN_INLINE_PREFIX,
     MathContext,
     build_math_block_html,
 )
@@ -60,65 +63,65 @@ def _build_mermaid_card_html(diag_id: str, esc_code: str) -> str:
     """Builds the interactive HTML container for a Mermaid diagram block with export menu."""
     return (
         f'<div class="mermaid-block" id="block-{diag_id}">\n'
-        f'  <div class="mermaid-header">\n'
+        f'  <div class="mermaid-header" aria-hidden="true">\n'
         f'    <div class="mermaid-title">\n'
         f"      {ICON_DIAGRAM}\n"
-        f"      <span>Diagrama Mermaid</span>\n"
+        f'      <span class="ui-text" data-ui-text="Diagrama Mermaid"></span>\n'
         f"    </div>\n"
         f'    <div class="mermaid-actions">\n'
         f'      <div class="mermaid-export-wrapper">\n'
         f'        <button class="copy-btn export-btn" onclick="toggleMermaidExportMenu(\'{diag_id}\', event)" title="Exportar diagrama en SVG, PNG o JPG">\n'
         f"          {ICON_EXPORT}\n"
-        f"          <span>Exportar</span>\n"
+        f'          <span class="ui-text" data-ui-text="Exportar"></span>\n'
         f"          {ICON_CHEVRON_DOWN}\n"
         f"        </button>\n"
         f'        <div class="mermaid-export-menu" id="export-menu-{diag_id}">\n'
-        f'          <div class="export-menu-header">Abrir en nueva pestaña</div>\n'
+        f'          <div class="export-menu-header ui-text" data-ui-text="Abrir en nueva pestaña"></div>\n'
         f'          <button class="export-menu-item" onclick="exportMermaidDiagram(\'{diag_id}\', \'svg\', \'tab\')">\n'
         f"            {ICON_EXTERNAL}\n"
-        f"            <span>SVG (Vectorial infinito)</span>\n"
+        f'            <span class="ui-text" data-ui-text="SVG (Vectorial infinito)"></span>\n'
         f"          </button>\n"
         f'          <button class="export-menu-item" onclick="exportMermaidDiagram(\'{diag_id}\', \'png\', \'tab\')">\n'
         f"            {ICON_EXTERNAL}\n"
-        f"            <span>PNG (Alta resolución)</span>\n"
+        f'            <span class="ui-text" data-ui-text="PNG (Alta resolución)"></span>\n'
         f"          </button>\n"
         f'          <button class="export-menu-item" onclick="exportMermaidDiagram(\'{diag_id}\', \'jpg\', \'tab\')">\n'
         f"            {ICON_EXTERNAL}\n"
-        f"            <span>JPG (Alta resolución)</span>\n"
+        f'            <span class="ui-text" data-ui-text="JPG (Alta resolución)"></span>\n'
         f"          </button>\n"
         f'          <div class="export-menu-sep"></div>\n'
-        f'          <div class="export-menu-header">Descargar archivo</div>\n'
+        f'          <div class="export-menu-header ui-text" data-ui-text="Descargar archivo"></div>\n'
         f'          <button class="export-menu-item" onclick="exportMermaidDiagram(\'{diag_id}\', \'svg\', \'download\')">\n'
         f"            {ICON_EXPORT}\n"
-        f"            <span>Descargar SVG</span>\n"
+        f'            <span class="ui-text" data-ui-text="Descargar SVG"></span>\n'
         f"          </button>\n"
         f'          <button class="export-menu-item" onclick="exportMermaidDiagram(\'{diag_id}\', \'png\', \'download\')">\n'
         f"            {ICON_EXPORT}\n"
-        f"            <span>Descargar PNG</span>\n"
+        f'            <span class="ui-text" data-ui-text="Descargar PNG"></span>\n'
         f"          </button>\n"
         f'          <button class="export-menu-item" onclick="exportMermaidDiagram(\'{diag_id}\', \'jpg\', \'download\')">\n'
         f"            {ICON_EXPORT}\n"
-        f"            <span>Descargar JPG</span>\n"
+        f'            <span class="ui-text" data-ui-text="Descargar JPG"></span>\n'
         f"          </button>\n"
         f"        </div>\n"
         f"      </div>\n"
         f'      <button class="copy-btn toggle-source-btn" onclick="toggleMermaidSource(\'{diag_id}\', this)" title="Ver u ocultar código Mermaid">\n'
         f"        {ICON_CODE}\n"
-        f"        <span>Ver código</span>\n"
+        f'        <span class="ui-text" data-ui-text="Ver código"></span>\n'
         f"      </button>\n"
         f'      <button class="copy-btn" onclick="copyMermaidSource(\'{diag_id}\', this)" title="Copiar definición Mermaid">\n'
         f"        {ICON_COPY}\n"
-        f"        <span>Copiar</span>\n"
+        f'        <span class="ui-text" data-ui-text="Copiar"></span>\n'
         f"      </button>\n"
         f"    </div>\n"
         f"  </div>\n"
         f'  <div class="mermaid-render" id="render-{diag_id}">\n'
-        f'    <div class="mermaid-loading">Cargando diagrama...</div>\n'
+        f'    <div class="mermaid-loading ui-text" aria-hidden="true" data-ui-text="Cargando diagrama..."></div>\n'
         f"  </div>\n"
-        f'  <div class="mermaid-source" id="source-{diag_id}" style="display: none;">\n'
+        f'  <div class="mermaid-source" id="source-{diag_id}" style="display: none;" aria-hidden="true">\n'
         f'    <pre><code class="language-mermaid">{esc_code}</code></pre>\n'
         f"  </div>\n"
-        f'  <div id="raw-{diag_id}" style="display: none;">{esc_code}</div>\n'
+        f'  <div id="raw-{diag_id}" style="display: none;" aria-hidden="true">{esc_code}</div>\n'
         f"</div>"
     )
 
@@ -260,6 +263,7 @@ def parse_markdown(
     md_text: str,
     custom_title: Optional[str] = None,
     input_file_path: Optional[str] = None,
+    read_code_aloud: bool = True,
 ) -> Dict[str, Any]:
     """
     Compiles raw Markdown text into a structured dictionary containing the HTML body,
@@ -301,9 +305,10 @@ def parse_markdown(
     title_line_consumed = False
     mermaid_count = 0
     has_mermaid = False
+    has_code = False
 
     def render_code_block_helper(code_raw: str, lang: str) -> str:
-        nonlocal mermaid_count, has_mermaid
+        nonlocal mermaid_count, has_mermaid, has_code
         lang_lower = (lang or "").lower().strip()
 
         if lang_lower == "mermaid":
@@ -318,21 +323,27 @@ def parse_markdown(
             math_ctx.has_math = True
             return build_math_block_html(code_raw, math_block_id)
 
+        has_code = True
         code_html = highlight_code_block(code_raw, lang)
-        lang_label = escape(lang.upper() if lang else "CODE")
+        if not read_code_aloud:
+            code_html = silence_highlighted_code(code_html)
+            pre_attr = ' aria-hidden="true"'
+        else:
+            pre_attr = ""
+        lang_label = escape_attr(lang.upper() if lang else "CODE")
         return (
             f'<div class="code-block">\n'
-            f'  <div class="code-header">\n'
-            f"    <span>{lang_label}</span>\n"
+            f'  <div class="code-header" aria-hidden="true">\n'
+            f'    <span class="ui-text" data-ui-text="{lang_label}"></span>\n'
             f'    <div class="code-actions">\n'
             f'      <button class="copy-btn wrap-btn active" onclick="toggleCodeWrap(this)" title="Desactivar ajuste de línea">\n'
             f"        {ICON_WRAP}\n"
-            f"        <span>Ajuste</span>\n"
+            f'        <span class="ui-text" data-ui-text="Ajuste"></span>\n'
             f"      </button>\n"
-            f'      <button class="copy-btn" onclick="copyCode(this)">{ICON_COPY}<span>Copiar</span></button>\n'
+            f'      <button class="copy-btn" onclick="copyCode(this)" title="Copiar código">{ICON_COPY}<span class="ui-text" data-ui-text="Copiar"></span></button>\n'
             f"    </div>\n"
             f"  </div>\n"
-            f"  <pre><code>{code_html}</code></pre>\n"
+            f"  <pre{pre_attr}><code>{code_html}</code></pre>\n"
             f"</div>"
         )
 
@@ -565,11 +576,16 @@ def parse_markdown(
         toc_li = []
         for lvl, text, slug in toc_items:
             cls_attr = ' class="toc-sub"' if lvl == 3 else ""
-            toc_li.append(f'<li{cls_attr}><a href="#{slug}">{escape(text)}</a></li>')
+            if _TOKEN_INLINE_PREFIX in text or _TOKEN_BLOCK_PREFIX in text:
+                toc_li.append(f'<li{cls_attr}><a href="#{slug}">{escape(text)}</a></li>')
+            else:
+                toc_li.append(
+                    f'<li{cls_attr}><a href="#{slug}" class="ui-text" data-ui-text="{escape_attr(text)}"></a></li>'
+                )
         toc_html = (
-            f'<aside class="toc-rail" aria-label="En esta página">\n'
+            f'<aside class="toc-rail" aria-hidden="true">\n'
             f'  <details class="toc-box" open>\n'
-            f"    <summary>En esta página</summary>\n"
+            f'    <summary><span class="ui-text" data-ui-text="En esta página"></span></summary>\n'
             f'    <nav class="toc-nav"><ul>{"".join(toc_li)}</ul></nav>\n'
             f"  </details>\n"
             f"</aside>"
@@ -589,6 +605,7 @@ def parse_markdown(
         "frontmatter": frontmatter,
         "has_mermaid": has_mermaid,
         "has_math": math_ctx.has_math,
+        "has_code": has_code,
     }
 
 
@@ -596,6 +613,12 @@ def compile_markdown_to_body(
     md_text: str,
     custom_title: Optional[str] = None,
     input_file_path: Optional[str] = None,
+    read_code_aloud: bool = True,
 ) -> str:
     """Compiles Markdown text directly into an HTML body fragment."""
-    return parse_markdown(md_text, custom_title=custom_title, input_file_path=input_file_path)["body"]
+    return parse_markdown(
+        md_text,
+        custom_title=custom_title,
+        input_file_path=input_file_path,
+        read_code_aloud=read_code_aloud,
+    )["body"]

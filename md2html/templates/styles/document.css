@@ -123,6 +123,29 @@ body {
   flex-wrap: wrap;
 }
 
+.nav-actions-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Silent UI chrome & optional silent code tokens (0 DOM text nodes for Edge Read Aloud) */
+.ui-text::after {
+  content: attr(data-ui-text);
+  content: attr(data-ui-text) / "";
+}
+
+.top-nav-bar,
+.header-meta,
+.toc-rail,
+.code-header,
+.mermaid-header,
+footer {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .nav-pill-btn,
 .theme-toggle-btn {
   display: inline-flex;
@@ -148,6 +171,12 @@ body {
   border-color: var(--border-color);
   color: var(--text-main);
   text-decoration: none;
+}
+
+.theme-toggle-btn.active {
+  background-color: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--text-main);
 }
 
 .sun-icon { display: none; width: 14px; height: 14px; }
@@ -486,6 +515,7 @@ pre {
 
 .code-line:empty::before {
   content: "\00a0";
+  content: "\00a0" / "";
   visibility: hidden;
 }
 
@@ -658,6 +688,7 @@ li.task-item input[type="checkbox"]:checked {
 
 li.task-item input[type="checkbox"]:checked::before {
   content: "✓";
+  content: "✓" / "";
   display: block;
   color: #fff;
   font-size: 10px;

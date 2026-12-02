@@ -11,23 +11,26 @@
 </head>
 <body>
   <!-- Cross-Document Navigation Bar (Option 1 Sticky Topbar) -->
-  <nav class="top-nav-bar" aria-label="Navegación de biblioteca">
+  <nav class="top-nav-bar" aria-hidden="true">
     <div class="top-nav-inner">
       <div class="nav-links-group">
         <a href="./index.html" class="nav-pill-btn" title="Ir al catálogo de todos los archivos generados">
           {icon_folder}
-          <span>Índice de Documentos</span>
+          <span class="ui-text" data-ui-text="Índice de Documentos"></span>
         </a>
         <a href="./latest.html" class="nav-pill-btn" title="Ir a la página más nueva creada">
           {icon_bolt}
-          <span>Más Reciente</span>
+          <span class="ui-text" data-ui-text="Más Reciente"></span>
         </a>
       </div>
-      <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
-        <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-        <span>Tema</span>
-      </button>
+      <div class="nav-actions-group">
+        {code_read_toggle}
+        <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
+          <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+          <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          <span class="ui-text" data-ui-text="Tema"></span>
+        </button>
+      </div>
     </div>
   </nav>
 
@@ -35,12 +38,12 @@
     <header class="doc-header">
       <h1>{header_title} {header_badge}</h1>
       {header_subtitle}
-      <div class="header-meta">
-        <span>{reading_time}</span>
-        <span>·</span>
-        <span>{word_count} palabras</span>
-        <span>·</span>
-        <span>Generado el {generated_date}</span>
+      <div class="header-meta" aria-hidden="true">
+        <span class="ui-text" data-ui-text="{reading_time}"></span>
+        <span class="ui-text" data-ui-text="·"></span>
+        <span class="ui-text" data-ui-text="{word_count} palabras"></span>
+        <span class="ui-text" data-ui-text="·"></span>
+        <span class="ui-text" data-ui-text="Generado el {generated_date}"></span>
       </div>
     </header>
 
@@ -50,8 +53,8 @@
 {body_content}
     </main>
 
-    <footer>
-      <span>Generado el {footer_date}</span>
+    <footer aria-hidden="true">
+      <span class="ui-text" data-ui-text="Generado el {footer_date}"></span>
     </footer>
   </div>
 
@@ -99,25 +102,67 @@
       return {{ cols, mixedAfterTab }};
     }}
 
+    function getCodeLineText(lineEl) {{
+      if (!lineEl) return '';
+      let out = '';
+      const walk = (node) => {{
+        if (node.nodeType === Node.TEXT_NODE) {{
+          out += node.nodeValue || '';
+          return;
+        }}
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        if (node.classList.contains('ui-text')) {{
+          out += node.dataset.uiText || '';
+          return;
+        }}
+        for (let c = node.firstChild; c; c = c.nextSibling) {{
+          walk(c);
+        }}
+      }};
+      walk(lineEl);
+      return out;
+    }}
+
     function isolateMixedIndentBox(container, totalCols) {{
       const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
       const firstNode = walker.nextNode();
-      if (!firstNode) return;
-      const val = firstNode.nodeValue || '';
+      if (firstNode) {{
+        const val = firstNode.nodeValue || '';
+        const m = val.match(/^([ \t]+)/);
+        if (!m) return;
+        const ws = m[1];
+        const rest = val.slice(ws.length);
+        const box = document.createElement('span');
+        box.className = 'code-indent-box';
+        box.style.width = totalCols + 'ch';
+        box.textContent = ws;
+        const parent = firstNode.parentNode;
+        parent.insertBefore(box, firstNode);
+        if (rest) {{
+          firstNode.nodeValue = rest;
+        }} else {{
+          parent.removeChild(firstNode);
+        }}
+        return;
+      }}
+
+      const firstUi = container.querySelector('.ui-text');
+      if (!firstUi) return;
+      const val = firstUi.dataset.uiText || '';
       const m = val.match(/^([ \t]+)/);
       if (!m) return;
       const ws = m[1];
       const rest = val.slice(ws.length);
       const box = document.createElement('span');
-      box.className = 'code-indent-box';
+      box.className = 'code-indent-box ui-text';
       box.style.width = totalCols + 'ch';
-      box.textContent = ws;
-      const parent = firstNode.parentNode;
-      parent.insertBefore(box, firstNode);
+      box.dataset.uiText = ws;
+      const parent = firstUi.parentNode;
+      parent.insertBefore(box, firstUi);
       if (rest) {{
-        firstNode.nodeValue = rest;
+        firstUi.dataset.uiText = rest;
       }} else {{
-        parent.removeChild(firstNode);
+        parent.removeChild(firstUi);
       }}
     }}
 
@@ -169,7 +214,8 @@
         }}
 
         code.querySelectorAll('.code-line').forEach(lineEl => {{
-          const info = measureLeadingIndentCols(lineEl.textContent || '', 4);
+          const lineText = lineEl.querySelector('.ui-text') ? getCodeLineText(lineEl) : (lineEl.textContent || '');
+          const info = measureLeadingIndentCols(lineText, 4);
           if (info.cols > 0) {{
             lineEl.style.setProperty('--indent-cols', String(info.cols));
             lineEl.setAttribute('data-indented', '1');
@@ -220,19 +266,102 @@
       const lines = codeBlock.querySelectorAll('.code-line');
       let text = '';
       if (lines.length > 0) {{
-        text = Array.from(lines).map(l => l.textContent).join('\n');
+        text = Array.from(lines).map(l => (l.querySelector('.ui-text') ? getCodeLineText(l) : l.textContent)).join('\n');
       }} else {{
-        text = codeBlock.querySelector('pre code').textContent;
+        const codeEl = codeBlock.querySelector('pre code');
+        text = codeEl && codeEl.querySelector('.ui-text') ? getCodeLineText(codeEl) : (codeEl ? codeEl.textContent : '');
       }}
       navigator.clipboard.writeText(text).then(() => {{
-        const orig = btn.innerHTML;
-        btn.classList.add('copied');
-        btn.innerHTML = '✓ Copiado';
-        setTimeout(() => {{
-          btn.innerHTML = orig;
-          btn.classList.remove('copied');
-        }}, 2000);
+        const label = btn.querySelector('.ui-text');
+        if (label) {{
+          const origText = label.dataset.uiText || 'Copiar';
+          btn.classList.add('copied');
+          label.dataset.uiText = '✓ Copiado';
+          setTimeout(() => {{
+            label.dataset.uiText = origText;
+            btn.classList.remove('copied');
+          }}, 2000);
+        }} else {{
+          const orig = btn.innerHTML;
+          btn.classList.add('copied');
+          btn.innerHTML = '✓ Copiado';
+          setTimeout(() => {{
+            btn.innerHTML = orig;
+            btn.classList.remove('copied');
+          }}, 2000);
+        }}
       }});
+    }}
+
+    function setLineCodeReadability(container, makeReadable) {{
+      if (!container) return;
+      if (makeReadable) {{
+        container.querySelectorAll('.ui-text').forEach(span => {{
+          const val = span.dataset.uiText || '';
+          const keepSpan = span.classList.contains('code-indent-box') ||
+            Array.from(span.classList).some(c => c.startsWith('tok-'));
+          if (keepSpan) {{
+            span.classList.remove('ui-text');
+            span.textContent = val;
+            delete span.dataset.uiText;
+          }} else {{
+            span.replaceWith(document.createTextNode(val));
+          }}
+        }});
+        container.normalize();
+        return;
+      }}
+      Array.from(container.childNodes).forEach(node => {{
+        if (node.nodeType === Node.TEXT_NODE) {{
+          const val = node.nodeValue || '';
+          if (!val) return;
+          const s = document.createElement('span');
+          s.className = 'ui-text';
+          s.dataset.uiText = val;
+          node.replaceWith(s);
+        }} else if (node.nodeType === Node.ELEMENT_NODE) {{
+          if (node.classList.contains('ui-text')) return;
+          if (node.children.length === 0) {{
+            const val = node.textContent || '';
+            if (val) {{
+              node.dataset.uiText = val;
+              node.textContent = '';
+              node.classList.add('ui-text');
+            }}
+          }} else {{
+            setLineCodeReadability(node, false);
+          }}
+        }}
+      }});
+    }}
+
+    function toggleCodeReadAloud() {{
+      const btn = document.getElementById('code-read-btn');
+      if (!btn) return;
+      const makeReadable = !btn.classList.contains('active');
+      document.querySelectorAll('.code-block').forEach(block => {{
+        const pre = block.querySelector('pre');
+        if (!pre) return;
+        if (makeReadable) {{
+          pre.removeAttribute('aria-hidden');
+        }} else {{
+          pre.setAttribute('aria-hidden', 'true');
+        }}
+        const lines = pre.querySelectorAll('.code-line');
+        if (lines.length > 0) {{
+          lines.forEach(lineEl => {{
+            setLineCodeReadability(lineEl.querySelector('.code-text') || lineEl, makeReadable);
+          }});
+        }} else {{
+          const codeEl = pre.querySelector('code');
+          if (codeEl) setLineCodeReadability(codeEl, makeReadable);
+        }}
+      }});
+      btn.classList.toggle('active', makeReadable);
+      const label = btn.querySelector('.ui-text');
+      if (label) {{
+        label.dataset.uiText = makeReadable ? 'Código: Legible' : 'Código: Omitido';
+      }}
     }}
 
     function initTocScrollSpy() {{

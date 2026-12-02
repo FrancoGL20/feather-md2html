@@ -11,14 +11,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from md2html.core.compiler.inline_parser import escape, slugify
+from md2html.core.compiler.inline_parser import escape, escape_attr, slugify
 from md2html.core.compiler.markdown_parser import parse_markdown
 from md2html.core.compiler.math_protector import generate_math_scripts
 from md2html.core.services.catalog_service import (
     generate_index_html,
     generate_latest_redirect,
 )
-from md2html.templates.icons import ICON_BOLT, ICON_FOLDER
+from md2html.templates.icons import ICON_BOLT, ICON_CODE, ICON_FOLDER
 from md2html.templates.loader import (
     get_common_styles,
     get_html_doc_template,
@@ -36,6 +36,7 @@ def convert_and_update_library(
     root_dir_str: str,
     custom_title: Optional[str] = None,
     input_file_path: Optional[str] = None,
+    read_code_aloud: bool = True,
 ) -> Dict[str, Any]:
     """
     Compiles Markdown to a standalone HTML document, persists it to root_dir_str,
@@ -52,6 +53,7 @@ def convert_and_update_library(
         md_text,
         custom_title=custom_title,
         input_file_path=input_file_path,
+        read_code_aloud=read_code_aloud,
     )
     final_title = parsed["title"]
 
@@ -91,6 +93,19 @@ def convert_and_update_library(
     if parsed.get("has_math"):
         math_injection = generate_math_scripts()
 
+    code_read_toggle = ""
+    if parsed.get("has_code"):
+        active_cls = " active" if read_code_aloud else ""
+        code_read_label = "Código: Legible" if read_code_aloud else "Código: Omitido"
+        code_read_toggle = (
+            f'<button class="theme-toggle-btn code-read-btn{active_cls}" id="code-read-btn" '
+            f'onclick="toggleCodeReadAloud()" '
+            f'title="Alternar si el lector en voz alta lee o salta los bloques de código">\n'
+            f"          {ICON_CODE}\n"
+            f'          <span class="ui-text" data-ui-text="{code_read_label}"></span>\n'
+            f"        </button>"
+        )
+
     template = get_html_doc_template()
     html_out = template.format(
         title=escape(final_title),
@@ -100,12 +115,13 @@ def convert_and_update_library(
         header_subtitle="",
         body_content=parsed["body"],
         toc_content=parsed["toc"],
-        reading_time=reading_time,
-        word_count=f"{words:,}",
-        generated_date=now_str,
-        footer_date=now_str,
+        reading_time=escape_attr(reading_time),
+        word_count=escape_attr(f"{words:,}"),
+        generated_date=escape_attr(now_str),
+        footer_date=escape_attr(now_str),
         icon_folder=ICON_FOLDER,
         icon_bolt=ICON_BOLT,
+        code_read_toggle=code_read_toggle,
         mermaid_scripts=mermaid_injection,
         math_scripts=math_injection,
     )

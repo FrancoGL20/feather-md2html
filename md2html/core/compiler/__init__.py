@@ -15,9 +15,11 @@ from md2html.core.compiler.ast_nodes import (
 from md2html.core.compiler.inline_parser import (
     clean_markdown_inline,
     escape,
+    escape_attr,
     format_status_badges,
     highlight_code_block,
     inline_formatting,
+    silence_highlighted_code,
     slugify,
 )
 from md2html.core.compiler.markdown_parser import (
@@ -65,6 +67,7 @@ __all__ = [
     "compile_markdown_to_body",
     "detect_smart_title",
     "escape",
+    "escape_attr",
     "find_code_block_line_indices",
     "format_status_badges",
     "format_stem_as_title",
@@ -80,6 +83,7 @@ __all__ = [
     "render_item_node",
     "render_list_node",
     "resolve_language",
+    "silence_highlighted_code",
     "slugify",
     "strip_fence_indent",
 ]

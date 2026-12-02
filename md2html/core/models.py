@@ -41,6 +41,7 @@ class ParsedDocument(_DictCompatibleMixin):
     frontmatter: Dict[str, str] = field(default_factory=dict)
     has_mermaid: bool = False
     has_math: bool = False
+    has_code: bool = False
 
 
 @dataclass
