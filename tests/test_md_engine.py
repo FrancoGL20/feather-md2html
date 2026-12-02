@@ -886,31 +886,44 @@ class TestCatalogAndNavigation(IsolatedEnvironmentTestCase):
         self.assertIn(res2["filename"], latest_html)
 
 
-class TestVolcanicAmberThemeDesignTokens(unittest.TestCase):
+class TestGraphiteInstrumentThemeDesignTokens(unittest.TestCase):
     """
-    Verifica que el sistema de diseño Volcanic Amber & Deep Obsidian (Ámbar Volcánico y Negro Obsidiana)
-    esté correctamente estructurado en COMMON_STYLES y en las plantillas HTML compiladas.
+    Verifica que el sistema de diseño Graphite Instrument (Opción 1) y el índice técnico lateral
+    (Opción 3) estén correctamente estructurados en COMMON_STYLES y en las plantillas HTML compiladas.
     """
 
     def test_dark_mode_tokens(self):
-        self.assertIn("--canvas-bg: #070708;", md_engine.COMMON_STYLES)
-        self.assertIn("--card-bg: #111114;", md_engine.COMMON_STYLES)
-        self.assertIn("--card-alt-bg: #17181c;", md_engine.COMMON_STYLES)
-        self.assertIn("--primary: #f97316;", md_engine.COMMON_STYLES)
-        self.assertIn("--primary-hover: #fb923c;", md_engine.COMMON_STYLES)
-        self.assertIn("--text-main: #f8fafc;", md_engine.COMMON_STYLES)
-        self.assertIn("--text-muted: #94a3b8;", md_engine.COMMON_STYLES)
-        self.assertIn("--success-badge-text: #10b981;", md_engine.COMMON_STYLES)
+        self.assertIn("--canvas-bg: #101113;", md_engine.COMMON_STYLES)
+        self.assertIn("--card-bg: #16181c;", md_engine.COMMON_STYLES)
+        self.assertIn("--card-alt-bg: #1c1f25;", md_engine.COMMON_STYLES)
+        self.assertIn("--primary: #7b93c9;", md_engine.COMMON_STYLES)
+        self.assertIn("--primary-hover: #90a6d8;", md_engine.COMMON_STYLES)
+        self.assertIn("--text-main: #e6e8ec;", md_engine.COMMON_STYLES)
+        self.assertIn("--text-muted: #8b92a0;", md_engine.COMMON_STYLES)
+        self.assertIn("--success-badge-text: #5ba87b;", md_engine.COMMON_STYLES)
 
-    def test_light_mode_volcanic_amber_tokens(self):
+    def test_light_mode_graphite_tokens(self):
         self.assertIn("html.light {", md_engine.COMMON_STYLES)
-        self.assertIn("--canvas-bg: #f8fafc;", md_engine.COMMON_STYLES)
-        self.assertIn("--primary: #c2410c;", md_engine.COMMON_STYLES)
-        self.assertIn("--primary-hover: #ea580c;", md_engine.COMMON_STYLES)
-        self.assertIn("--text-main: #0f172a;", md_engine.COMMON_STYLES)
+        self.assertIn("--canvas-bg: #f7f8fa;", md_engine.COMMON_STYLES)
+        self.assertIn("--primary: #3d5487;", md_engine.COMMON_STYLES)
+        self.assertIn("--primary-hover: #2e4069;", md_engine.COMMON_STYLES)
+        self.assertIn("--text-main: #16181d;", md_engine.COMMON_STYLES)
 
     def test_favicon_stroke_color(self):
-        self.assertIn("stroke='%23f97316'", md_engine.HTML_DOC_TEMPLATE)
+        self.assertIn("stroke='%237b93c9'", md_engine.HTML_DOC_TEMPLATE)
+
+    def test_footer_excludes_biblioteca_markdown_html_text(self):
+        self.assertNotIn("Biblioteca Markdown HTML", md_engine.HTML_DOC_TEMPLATE)
+        self.assertNotIn("Biblioteca Markdown HTML", md_engine.get_catalog_template() if hasattr(md_engine, "get_catalog_template") else (Path(md_engine.__file__).resolve().parent / "md2html" / "templates" / "html" / "catalog.html").read_text(encoding="utf-8"))
+
+    def test_right_toc_rail_structure_and_css(self):
+        md = "## Sección 1\nTexto\n### Subsección 1.1\nTexto\n## Sección 2\nTexto\n"
+        parsed = md_engine.parse_markdown(md)
+        self.assertIn('<aside class="toc-rail"', parsed["toc"])
+        self.assertIn('class="toc-sub"', parsed["toc"])
+        self.assertIn(".toc-rail {", md_engine.COMMON_STYLES)
+        self.assertIn("position: sticky;", md_engine.COMMON_STYLES)
+        self.assertIn("initTocScrollSpy()", md_engine.HTML_DOC_TEMPLATE)
 
 
 class TestMermaidDiagrams(IsolatedEnvironmentTestCase):
@@ -1077,7 +1090,7 @@ sequenceDiagram
         # Serializador SVG y fondo sólido adaptado al tema
         self.assertIn("XMLSerializer()", js)
         self.assertIn("document.createElementNS('http://www.w3.org/2000/svg', 'rect')", js)
-        self.assertIn("isLight ? '#ffffff' : '#111114'", js)
+        self.assertIn("isLight ? '#ffffff' : '#16181c'", js)
 
         # Soporte Canvas y Blob para ráster PNG / JPG con captura de errores
         self.assertIn("canvas.toBlob", js)
