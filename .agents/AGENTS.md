@@ -208,30 +208,43 @@ El parser implementa un compilador de un solo paso que procesa el documento lín
    - Sincronización automática de tema: al usar vectores SVG con `currentColor`, las fórmulas se adaptan inmediatamente a los temas claro (`#0f172a`) y oscuro Volcanic Amber (`#f8fafc`).
    - Cero Bloatware: en documentos sin expresiones matemáticas, se omite por completo el bundle de MathJax, manteniendo documentos de < 50 KB y compilación < 20 ms.
 
-### 4.2. Barra de Navegación Cruzada (Cross-Document Navigation Bar)
+### 4.2. Barra de Navegación Cruzada y Silenciado para Edge "Leer en voz alta" (`Read Aloud`)
 
 En cada archivo HTML generado (`md2html/templates/html/document.html`), se inyecta una barra flotante en la cabecera:
 
 ```html
-<nav class="top-nav-bar" aria-label="Navegación de biblioteca">
-  <div class="nav-links-group">
-    <a href="./index.html" class="nav-pill-btn" title="Ir al catálogo de todos los archivos generados">
-      <!-- Icono SVG Carpeta -->
-      <span>Índice de Documentos</span>
-    </a>
-    <a href="./latest.html" class="nav-pill-btn" title="Ir a la página más nueva creada">
-      <!-- Icono SVG Rayo -->
-      <span>Más Reciente</span>
-    </a>
+<nav class="top-nav-bar" aria-hidden="true">
+  <div class="top-nav-inner">
+    <div class="nav-links-group">
+      <a href="./index.html" class="nav-pill-btn" title="Ir al catálogo de todos los archivos generados">
+        <!-- Icono SVG Carpeta -->
+        <span class="ui-text" data-ui-text="Índice de Documentos"></span>
+      </a>
+      <a href="./latest.html" class="nav-pill-btn" title="Ir a la página más nueva creada">
+        <!-- Icono SVG Rayo -->
+        <span class="ui-text" data-ui-text="Más Reciente"></span>
+      </a>
+    </div>
+    <div class="nav-actions-group">
+      <!-- Botón Código: Omitido / Código: Legible (inyectado solo si has_code=True) -->
+      <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
+        <!-- Iconos Sol/Luna -->
+        <span class="ui-text" data-ui-text="Tema"></span>
+      </button>
+    </div>
   </div>
-  <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
-    <!-- Iconos Sol/Luna -->
-    <span>Tema</span>
-  </button>
 </nav>
 ```
 
 Esta barra permite que el usuario navegue bidireccionalmente entre el documento actual, la biblioteca completa y el documento más nuevo sin necesidad de abrir el Explorador de archivos ni la app de escritorio.
+
+**Estrategia de Silenciado para Lector en Voz Alta (`Ctrl+Shift+U` en Microsoft Edge):**
+Dado que el motor *Leer en voz alta* de Edge sobre archivos locales (`file:///`) recorre directamente los nodos `#text` del DOM e ignora con frecuencia `aria-hidden="true"` sobre texto ordinario:
+1. **Cero nodos de texto DOM (`.ui-text`):** Los textos de interfaz se mueven al atributo `data-ui-text="..."` (escapado con `escape_attr()` en `inline_parser.py`) y se renderizan mediante CSS `::after` (`content: attr(data-ui-text); content: attr(data-ui-text) / "";`), combinados con `aria-hidden="true"` y `user-select: none`.
+2. **Zonas silenciadas por diseño:** Barra superior (`.top-nav-bar`), metadatos del encabezado (`.header-meta`: `~N min de lectura`, palabras y fecha), índice lateral (`.toc-rail`), cabecera de bloques de código (`.code-header`: lenguaje, *Ajuste*, *Copiar*, *✓ Copiado*), cabecera/menú/carga de Mermaid (`.mermaid-header`, `.mermaid-export-menu`, `.mermaid-loading`) y pie de página (`<footer>`). El título `<h1>`, párrafos, listas, alertas, tablas y código inline permanecen legibles.
+3. **Lectura opcional y alternable de bloques de código (`read_code_aloud`):**
+   - La configuración persistente `"read_code_aloud"` en `config.template.json` / `config.json` (por defecto `false`) controla si `<pre><code>` se compila silenciado (`silence_highlighted_code()` + `aria-hidden="true"`, preservando clases `.tok-*`, tabulaciones `&#9;` y copia con `getCodeLineText()`) o con nodos `#text` legibles/seleccionables.
+   - En documentos con bloques de código (`has_code=True`), la barra superior incluye el botón interactivo **Código: Omitido / Código: Legible** (`toggleCodeReadAloud()` / `setLineCodeReadability()`) para alternar en vivo en el navegador sin recargar la página.
 
 ### 4.3. Catálogo Cronológico Dinámico (`index.html`) y Sistema de Caché de Metadatos
 
@@ -324,9 +337,9 @@ El despacho de rutas se realiza mediante la tabla declarativa `HttpRouter` en `m
 | `/styles.css` | `GET` | Sirve la hoja de estilos del sistema de diseño | Ninguno | Hoja CSS (`ui/styles.css`) |
 | `/app.js` | `GET` | Sirve el controlador cliente de la aplicación | Ninguno | Script JS (`ui/app.js`) |
 | `/assets/<file>` | `GET` | Sirve iconos, imágenes y runtimes estáticos | Ruta relativa en URL | Binario (`image/png`, `application/javascript`, etc.) |
-| `/api/config` | `GET` | Obtiene la configuración actual | Ninguno | `{ root_dir, auto_open, recent_conversions }` |
-| `/api/config` | `POST` | Actualiza la configuración persistente | `{ root_dir?: string, auto_open?: bool }` | Objeto `config` actualizado |
-| `/api/convert` | `POST` | Compila Markdown y actualiza la biblioteca | `{ text?: string, file_path?: string, custom_title?: string, auto_open?: bool }` | `{ success, file_path, file_url, filename, title, index_url, latest_url, words, reading_time }` |
+| `/api/config` | `GET` | Obtiene la configuración actual | Ninguno | `{ root_dir, auto_open, close_on_convert, read_code_aloud, recent_conversions }` |
+| `/api/config` | `POST` | Actualiza la configuración persistente | `{ root_dir?: string, auto_open?: bool, close_on_convert?: bool, read_code_aloud?: bool, system_tray_enabled?: bool, close_to_tray?: bool }` | Objeto `config` actualizado |
+| `/api/convert` | `POST` | Compila Markdown y actualiza la biblioteca | `{ text?: string, file_path?: string, custom_title?: string, auto_open?: bool, read_code_aloud?: bool }` | `{ success, file_path, file_url, filename, title, index_url, latest_url, words, reading_time }` |
 | `/api/browse-folder`| `POST` | Abre el selector de carpetas nativo de Windows | Ninguno | `{ chosen_path: string \| null }` |
 | `/api/browse-file` | `POST` | Abre el selector de archivos `.md` nativo de Windows | Ninguno | `{ file_path: string \| null, filename: string \| null }` |
 | `/api/open-file` | `POST` | Abre una URL o archivo en el navegador predeterminado | `{ url: string }` | `{ status: "opened" }` |
@@ -425,10 +438,10 @@ La interfaz SPA está desacoplada en tres módulos limpios bajo `ui/` sin librer
 1. **Cabecera de Marca con Indicador de Estado:**
    - Logotipo con radio de curvatura squircle.
    - Píldora de estado con luz verde palpitante y texto *"Motor Activo"*.
-2. **Panel de Ajustes de Carpeta Raíz y Bandeja:**
+2. **Panel de Ajustes de Carpeta Raíz, Bandeja y Preferencias (Engrane):**
    - Muestra la ruta actual truncada limpiamente con tipografía monospace.
    - Botones compactos para cambiar carpeta o abrir en el Explorador.
-   - Switches estilo iOS para apertura automática en navegador y minimizado a la bandeja del sistema (System Tray).
+   - Switches estilo iOS en el popover del engrane (`#preferencesPopover`) para apertura automática al convertir (`auto_open`), cerrar ventana a la bandeja al convertir (`close_on_convert`) y hacer bloques de código legibles al leer en voz alta (`read_code_aloud`).
 3. **Pestañas Duales de Entrada:**
    - **Pestaña 1 (Pegar Markdown):** Área de texto con scroll suave, contador dinámico en tiempo real de caracteres y palabras, botón directo de pegar desde el portapapeles y botón de limpiar.
    - **Pestaña 2 (Archivo .md):** Zona de arrastrar y soltar (Drag & Drop) con soporte para eventos `dragover` / `drop` y lectura inmediata vía `FileReader`, además de botón para examinar mediante el explorador del sistema.
@@ -461,7 +474,7 @@ El script [install_shortcuts.ps1](file:///c:/General/MarkdownToHTML_App/install_
 
 La aplicación cuenta con dos niveles de validación automatizada:
 
-### 8.1. Suite Integral Exhaustiva (`run_tests.py` - 187 Tests)
+### 8.1. Suite Integral Exhaustiva (`run_tests.py` - 203 Tests)
 
 Para ejecutar la verificación completa de toda la base de código con aislamiento total de disco:
 
@@ -471,7 +484,7 @@ python "c:\General\MarkdownToHTML_App\run_tests.py"
 
 La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero-Bloatware) y se divide en 7 módulos especializados en `tests/`:
 
-1. **`tests/test_md_engine.py` (104 tests):**
+1. **`tests/test_md_engine.py` (119 tests):**
    - Validación exhaustiva de tokens y colores del tema Volcanic Amber & Deep Obsidian.
    - Generación y sanitización de slugs (`slugify`) con caracteres Unicode, acentos y emojis.
    - Detección inteligente y jerárquica de títulos (`detect_smart_title`).
@@ -479,8 +492,9 @@ La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero
    - Contenedores de alertas GitHub/Apple con inyección de SVG nativos.
    - Tablas responsivas y jerarquía multinivel de listas anidadas (`ast_nodes.py`).
    - Diagramas Mermaid 100% offline y fórmulas matemáticas LaTeX (MathJax 3 SVG offline).
+   - Silenciado de cromo de interfaz y metadatos para *Leer en voz alta* (`TestReadAloudSilence`: 0 nodos `#text` DOM, `aria-hidden="true"`, escapado seguro de atributos `data-ui-text` y alternancia `read_code_aloud`).
    - Catálogo cronológico (`index.html`), puntero (`latest.html`) y caché inteligente (`.index_cache.json`).
-2. **`tests/test_app_api.py` (43 tests):**
+2. **`tests/test_app_api.py` (44 tests):**
    - Servidor HTTP en loopback real sobre puerto efímero.
    - Servicio de SPA modular (`/`, `/styles.css`, `/app.js`) y recursos `/assets/`.
    - Despacho declarativo con `HttpRouter` y modelos `@dataclass` (`ParsedDocument`, `ConversionResult`, `WindowGeometry`).

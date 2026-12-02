@@ -113,6 +113,7 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn('class="sidebar"', body_text)
         self.assertIn("settingsBtn", body_text)
         self.assertIn("preferencesPopover", body_text)
+        self.assertIn("readCodeAloudToggle", body_text)
 
     def test_get_assets_serves_existing_icon(self):
         status, headers, body = self._http_get("/assets/app_icon.png")
@@ -235,6 +236,35 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         status2, _, data2 = self._http_post_json("/api/config", {"close_on_convert": False})
         self.assertEqual(status2, 200)
         self.assertFalse(data2.get("close_on_convert"))
+
+    def test_post_config_updates_read_code_aloud_and_applies_to_conversion(self):
+        # Por defecto read_code_aloud es False: el bloque <pre> debe silenciarse
+        md = "# Título\n\n```python\nprint('hola')\n```\n"
+        status_def, _, data_def = self._http_post_json("/api/convert", {
+            "text": md,
+            "auto_open": False,
+        })
+        self.assertEqual(status_def, 200)
+        html_silent = Path(data_def["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('<pre aria-hidden="true">', html_silent)
+        self.assertIn('data-ui-text="Código: Omitido"', html_silent)
+
+        # Al activar read_code_aloud en /api/config, las conversiones hacen legible el código
+        status_cfg, _, cfg_data = self._http_post_json("/api/config", {"read_code_aloud": True})
+        self.assertEqual(status_cfg, 200)
+        self.assertTrue(cfg_data.get("read_code_aloud"))
+        saved_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertTrue(saved_cfg.get("read_code_aloud"))
+
+        status_on, _, data_on = self._http_post_json("/api/convert", {
+            "text": md,
+            "custom_title": "Título Legible",
+            "auto_open": False,
+        })
+        self.assertEqual(status_on, 200)
+        html_readable = Path(data_on["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('<pre><code>', html_readable)
+        self.assertIn('data-ui-text="Código: Legible"', html_readable)
 
     def test_post_adjust_window(self):
         status, _, data = self._http_post_json("/api/adjust-window", {
@@ -521,6 +551,8 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         js_text = body_js.decode("utf-8")
         self.assertIn("performConversion", js_text)
         self.assertIn("togglePreferencesPopover", js_text)
+        self.assertIn("toggleReadCodeAloud", js_text)
+        self.assertIn("read_code_aloud", js_text)
         self.assertIn("dismissResultCard", js_text)
 
     def test_http_router_declarative_dispatch(self):

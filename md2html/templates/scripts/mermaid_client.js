@@ -3,8 +3,15 @@ function toggleMermaidSource(id, btn) {
   if (!srcEl) return;
   const isHidden = srcEl.style.display === 'none';
   srcEl.style.display = isHidden ? 'block' : 'none';
-  const label = btn.querySelector('span');
-  if (label) label.textContent = isHidden ? 'Ocultar código' : 'Ver código';
+  const label = btn.querySelector('.ui-text') || btn.querySelector('span');
+  if (label) {
+    const nextText = isHidden ? 'Ocultar código' : 'Ver código';
+    if ('uiText' in label.dataset) {
+      label.dataset.uiText = nextText;
+    } else {
+      label.textContent = nextText;
+    }
+  }
 }
 
 function toggleMermaidExportMenu(id, event) {
@@ -261,13 +268,26 @@ function copyMermaidSource(id, btn) {
   const rawEl = document.getElementById('raw-' + id);
   if (!rawEl) return;
   navigator.clipboard.writeText(rawEl.textContent.trim()).then(() => {
-    const label = btn.querySelector('span');
-    const orig = label ? label.textContent : '';
+    const label = btn.querySelector('.ui-text') || btn.querySelector('span');
+    const hasUiText = !!(label && 'uiText' in label.dataset);
+    const orig = label ? (hasUiText ? label.dataset.uiText : label.textContent) : '';
     btn.classList.add('copied');
-    if (label) label.textContent = '✓ Copiado';
+    if (label) {
+      if (hasUiText) {
+        label.dataset.uiText = '✓ Copiado';
+      } else {
+        label.textContent = '✓ Copiado';
+      }
+    }
     setTimeout(() => {
       btn.classList.remove('copied');
-      if (label) label.textContent = orig;
+      if (label) {
+        if (hasUiText) {
+          label.dataset.uiText = orig;
+        } else {
+          label.textContent = orig;
+        }
+      }
     }, 2000);
   }).catch(err => {
     console.error('Error al copiar Mermaid:', err);
@@ -347,8 +367,14 @@ async function renderMermaidDiagrams() {
         '</div>';
       const srcEl = document.getElementById('source-' + diagId);
       if (srcEl) srcEl.style.display = 'block';
-      const toggleBtn = block.querySelector('.toggle-source-btn span');
-      if (toggleBtn) toggleBtn.textContent = 'Ocultar código';
+      const toggleBtn = block.querySelector('.toggle-source-btn .ui-text') || block.querySelector('.toggle-source-btn span');
+      if (toggleBtn) {
+        if ('uiText' in toggleBtn.dataset) {
+          toggleBtn.dataset.uiText = 'Ocultar código';
+        } else {
+          toggleBtn.textContent = 'Ocultar código';
+        }
+      }
     }
   }
 }

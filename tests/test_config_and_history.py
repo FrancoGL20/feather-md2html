@@ -31,6 +31,7 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
         self.assertIn("root_dir", config)
         self.assertTrue(config["auto_open"])
         self.assertFalse(config.get("close_on_convert", True))
+        self.assertFalse(config.get("read_code_aloud", True))
         self.assertEqual(config["recent_conversions"], [])
 
     def test_corrupted_config_recovery(self):

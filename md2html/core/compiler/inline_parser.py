@@ -17,6 +17,55 @@ def escape(text: str) -> str:
     return html.escape(text, quote=False)
 
 
+def escape_attr(text: str) -> str:
+    """HTML-escapes text for safe embedding inside double-quoted HTML attributes."""
+    return html.escape(text, quote=True)
+
+
+def _escape_code_attr(text: str) -> str:
+    """Escapes code token text for double-quoted attributes while preserving tabs."""
+    return html.escape(text, quote=True).replace("\t", "&#9;")
+
+
+_HIGHLIGHT_SPAN_RE = re.compile(r'<span class="([^"]+)">([^<]*)</span>')
+
+
+def _silence_code_line(line_html: str) -> str:
+    """Converts a single line-safe highlighted HTML line into zero-text-node .ui-text spans."""
+    if not line_html:
+        return ""
+    out: List[str] = []
+    pos = 0
+    for m in _HIGHLIGHT_SPAN_RE.finditer(line_html):
+        if m.start() > pos:
+            plain = html.unescape(line_html[pos : m.start()])
+            if plain:
+                out.append(
+                    f'<span class="ui-text" data-ui-text="{_escape_code_attr(plain)}"></span>'
+                )
+        tok_cls = m.group(1)
+        tok_text = html.unescape(m.group(2))
+        if tok_text:
+            out.append(
+                f'<span class="{tok_cls} ui-text" data-ui-text="{_escape_code_attr(tok_text)}"></span>'
+            )
+        pos = m.end()
+    if pos < len(line_html):
+        plain = html.unescape(line_html[pos:])
+        if plain:
+            out.append(
+                f'<span class="ui-text" data-ui-text="{_escape_code_attr(plain)}"></span>'
+            )
+    return "".join(out)
+
+
+def silence_highlighted_code(code_html: str) -> str:
+    """Converts line-safe highlighted code HTML into zero-text-node CSS-rendered spans."""
+    if not code_html:
+        return ""
+    return "\n".join(_silence_code_line(line) for line in code_html.split("\n"))
+
+
 def slugify(text: str) -> str:
     """Normalizes arbitrary text into a URL-safe and anchor-safe ASCII slug."""
     normalized = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")

@@ -29,6 +29,7 @@ from md2html.core.compiler import (
     compile_markdown_to_body,
     detect_smart_title,
     escape,
+    escape_attr,
     find_code_block_line_indices,
     format_status_badges,
     format_stem_as_title,
@@ -44,6 +45,7 @@ from md2html.core.compiler import (
     render_item_node,
     render_list_node,
     resolve_language,
+    silence_highlighted_code,
     slugify,
     strip_fence_indent,
 )
@@ -106,6 +108,7 @@ __all__ = [
     "convert_and_update_library",
     "detect_smart_title",
     "escape",
+    "escape_attr",
     "find_code_block_line_indices",
     "format_status_badges",
     "format_stem_as_title",
@@ -128,6 +131,7 @@ __all__ = [
     "render_list_node",
     "resolve_language",
     "save_index_cache",
+    "silence_highlighted_code",
     "slugify",
 ]
 
