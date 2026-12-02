@@ -14,7 +14,7 @@ from typing import Callable, List, Optional
 from md2html.adapters.os_win32.window_manager import (
     find_and_adjust_app_window,
     find_app_hwnds,
-    get_dynamic_window_geometry,
+    get_fixed_window_geometry,
 )
 from md2html.adapters.storage.logger import log_debug
 from md2html.core.services.lifecycle_service import AppLifecycleState
@@ -57,7 +57,7 @@ def launch_desktop_window(
 ) -> None:
     """Launches Microsoft Edge or Google Chrome in native --app window mode."""
     url = f"http://127.0.0.1:{port}"
-    target_w, target_h, pos_x, pos_y = get_dynamic_window_geometry()
+    target_w, target_h, pos_x, pos_y = get_fixed_window_geometry()
 
     target_exe = None
     for cand in _EDGE_CANDIDATES + _CHROME_CANDIDATES:
