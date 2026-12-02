@@ -1,4 +1,4 @@
-let currentConfig = { root_dir: '', auto_open: true, close_on_convert: false };
+let currentConfig = { root_dir: '', auto_open: true, close_on_convert: false, read_code_aloud: false };
 let activeTab = 'text';
 let selectedFilePath = '';
 let lastGeneratedResult = null;
@@ -62,6 +62,10 @@ async function loadConfig() {
     const closeToggle = document.getElementById('closeOnConvertToggle');
     if (closeToggle) {
       closeToggle.checked = !!data.close_on_convert;
+    }
+    const readCodeToggle = document.getElementById('readCodeAloudToggle');
+    if (readCodeToggle) {
+      readCodeToggle.checked = !!data.read_code_aloud;
     }
     renderRecentList(data.recent_conversions || []);
   } catch (err) {
@@ -252,6 +256,17 @@ async function toggleCloseOnConvert() {
   showToast(isChecked ? 'Cerrar ventana al convertir: ACTIVADO' : 'Cerrar ventana al convertir: DESACTIVADO');
 }
 
+async function toggleReadCodeAloud() {
+  const isChecked = document.getElementById('readCodeAloudToggle').checked;
+  currentConfig.read_code_aloud = isChecked;
+  await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ read_code_aloud: isChecked })
+  });
+  showToast(isChecked ? 'Hacer código legible al leer: ACTIVADO' : 'Hacer código legible al leer: DESACTIVADO');
+}
+
 async function closeAppWindow() {
   try {
     await fetch('/api/close-window', { method: 'POST' });
@@ -413,9 +428,11 @@ async function performConversion() {
   const convertBtn = document.getElementById('convertBtn');
   const customTitle = document.getElementById('customTitleInput').value.trim();
 
+  const readCodeToggle = document.getElementById('readCodeAloudToggle');
   let payload = {
     custom_title: customTitle,
-    auto_open: document.getElementById('autoOpenToggle').checked
+    auto_open: document.getElementById('autoOpenToggle').checked,
+    read_code_aloud: readCodeToggle ? readCodeToggle.checked : !!currentConfig.read_code_aloud
   };
 
   if (activeTab === 'file') {

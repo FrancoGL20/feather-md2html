@@ -306,6 +306,8 @@ def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None
         config["auto_open"] = bool(payload["auto_open"])
     if "close_on_convert" in payload:
         config["close_on_convert"] = bool(payload["close_on_convert"])
+    if "read_code_aloud" in payload:
+        config["read_code_aloud"] = bool(payload["read_code_aloud"])
     if "system_tray_enabled" in payload:
         config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
     if "close_to_tray" in payload:
@@ -349,6 +351,7 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
     root_dir = config.get("root_dir", str(rt.DEFAULT_ROOT_DIR))
     custom_title = payload.get("custom_title", "").strip() or None
     auto_open = payload.get("auto_open", config.get("auto_open", True))
+    read_code_aloud = bool(payload.get("read_code_aloud", config.get("read_code_aloud", False)))
 
     md_content = ""
     input_file = payload.get("file_path")
@@ -379,6 +382,7 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             root_dir_str=root_dir,
             custom_title=custom_title,
             input_file_path=input_file,
+            read_code_aloud=read_code_aloud,
         )
         rt.add_recent_conversion(res)
 
