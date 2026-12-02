@@ -8,174 +8,197 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Header -->
+  <!-- Masthead Header (Compact Workspace + Preferences Popover) -->
   <header class="app-header">
-    <div class="brand">
-      <img src="../assets/app_icon.png" alt="App Icon">
-      <span class="brand-title">Markdown to HTML</span>
-    </div>
-    <div class="status-capsule">
-      <span class="status-dot"></span>
-      <span id="engineStatus">Motor Activo</span>
+    <div class="masthead-inner">
+      <div class="brand">
+        <img src="../assets/app_icon.png" alt="App Icon">
+        <span class="brand-title">Markdown to HTML</span>
+      </div>
+      <div class="header-right">
+        <div class="status-capsule">
+          <span class="status-dot"></span>
+          <span id="engineStatus">Motor Activo</span>
+        </div>
+        <button
+          type="button"
+          class="gear-btn"
+          id="settingsBtn"
+          onclick="togglePreferencesPopover(event)"
+          aria-expanded="false"
+          aria-controls="preferencesPopover"
+          title="Preferencias de conversión y ventana"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+
+        <div class="prefs-popover" id="preferencesPopover" role="dialog" aria-label="Preferencias">
+          <div class="prefs-popover-title">Preferencias</div>
+          <div class="switches-group">
+            <label class="switch-label" title="Si está activo, al convertir se abre automáticamente en el navegador predeterminado">
+              <span>Abrir automáticamente al convertir</span>
+              <input type="checkbox" id="autoOpenToggle" class="switch-input" onchange="toggleAutoOpen()">
+            </label>
+            <label class="switch-label" title="Si está activo, al convertir se cierra la ventana y la app permanece activa en la bandeja del sistema">
+              <span>Cerrar ventana al convertir</span>
+              <input type="checkbox" id="closeOnConvertToggle" class="switch-input" onchange="toggleCloseOnConvert()">
+            </label>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
-  <!-- Main Content -->
-  <main class="main-content">
-    <!-- Root Directory Settings -->
-    <div class="settings-panel">
-      <div class="dir-row">
-        <div class="dir-info">
-          <span class="dir-icon">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-          </span>
-          <span class="dir-label">Directorio Raíz:</span>
-          <span class="dir-path" id="currentDirPath" title="Ruta destino donde se guardan todos los HTML">Cargando...</span>
-        </div>
-        <div class="dir-actions">
-          <button class="btn-compact" onclick="browseFolder()" title="Cambiar la carpeta raíz">
-            📂 Cambiar Carpeta
+  <!-- Two-Column Locked Workspace -->
+  <main class="page-wrap">
+    <!-- Left Column: Elastic Editor, Actions & Result -->
+    <section class="editor-column">
+      <div class="mode-bar">
+        <div class="tabs-header">
+          <button class="tab-btn active" id="tabTextBtn" onclick="switchTab('text')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span>Pegar Markdown</span>
           </button>
-          <button class="btn-compact" onclick="openCurrentFolder()" title="Abrir carpeta en el Explorador de Windows">
-            ↗️ Abrir en Explorador
+          <button class="tab-btn" id="tabFileBtn" onclick="switchTab('file')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+            <span>Archivo .md</span>
           </button>
-          <button class="btn-compact" onclick="openLogs()" title="Ver archivo de registro de depuración (debug_log.txt)">
-            📋 Ver Logs
-          </button>
-        </div>
-      </div>
-
-      <div class="options-row">
-        <div class="switches-group">
-        <label class="switch-label" title="Si está activo, al convertir se abre automáticamente en el navegador predeterminado">
-          <input type="checkbox" id="autoOpenToggle" class="switch-input" onchange="toggleAutoOpen()">
-          <span>Abrir automáticamente en navegador al convertir</span>
-        </label>
-          <label class="switch-label" title="Si está activo, al convertir se cierra la ventana y la app permanece activa en la bandeja del sistema">
-            <input type="checkbox" id="closeOnConvertToggle" class="switch-input" onchange="toggleCloseOnConvert()">
-            <span>Cerrar ventana al convertir</span>
-          </label>
         </div>
         <a href="#" class="library-link-btn" onclick="openIndexInBrowser(); return false;" title="Ver todos los documentos creados">
-          📚 Ver Catálogo Completo (Índice) →
+          <span>Ver Catálogo</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </a>
       </div>
-    </div>
 
-    <!-- Input Card -->
-    <div class="input-card">
-      <div class="tabs-header">
-        <button class="tab-btn active" id="tabTextBtn" onclick="switchTab('text')">
-          ✏️ Pegar Markdown
-        </button>
-        <button class="tab-btn" id="tabFileBtn" onclick="switchTab('file')">
-          📄 Archivo .md
-        </button>
-      </div>
-
-      <input type="text" id="customTitleInput" class="title-field" placeholder="Título opcional del documento (deja vacío para detectar automáticamente)">
+      <input type="text" id="customTitleInput" class="title-field" placeholder="Título del documento (opcional — se detecta automáticamente)">
 
       <!-- Tab 1: Paste Text -->
       <div class="tab-content active" id="tabTextContent">
         <div class="textarea-wrapper">
+          <div class="editor-inline-actions">
+            <button type="button" class="btn-ghost-mini" onclick="pasteClipboard()" title="Pegar contenido del portapapeles">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Pegar</span>
+            </button>
+            <button type="button" class="btn-ghost-mini" onclick="clearTextarea()" title="Limpiar editor">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              <span>Limpiar</span>
+            </button>
+          </div>
           <textarea id="markdownInput" class="md-textarea" placeholder="Escribe o pega aquí tu texto Markdown...
 
 Ejemplo:
 # Título Principal
 Este es un reporte con alertas y diagramas:
 > [!NOTE]
-> Soporte nativo para diagramas Mermaid 100% offline:
-
-```mermaid
-graph TD
-  A[Inicio] --> B[Proceso]
-  B --> C[Completado]
-```
+> Soporte nativo para diagramas Mermaid y LaTeX 100% offline.
 
 - [x] Tarea completada
 - [ ] Tarea pendiente" oninput="updateCounters()"></textarea>
         </div>
         <div class="textarea-tools">
           <span id="charCount">0 caracteres · 0 palabras</span>
-          <div class="textarea-actions">
-            <button class="btn-compact" onclick="pasteClipboard()">📋 Pegar</button>
-            <button class="btn-compact" onclick="clearTextarea()">🧹 Limpiar</button>
-          </div>
         </div>
       </div>
 
       <!-- Tab 2: File Selector -->
       <div class="tab-content" id="tabFileContent">
         <div class="dropzone" id="dropzone" onclick="browseFile()">
-          <span class="dropzone-icon">📁</span>
+          <span class="dropzone-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </span>
           <strong>Haz clic para examinar o arrastra aquí tu archivo .md</strong>
-          <span style="font-size: 0.78rem; color: var(--text-muted);">Soporta .md, .markdown y .txt</span>
+          <span class="dropzone-sub">Soporta .md, .markdown y .txt</span>
         </div>
         <div class="selected-file-badge" id="selectedFileBadge">
-          <div style="display: flex; align-items: center; gap: 0.5rem; min-width: 0;">
-            <span>📄</span>
-            <span id="selectedFileName" style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">archivo.md</span>
+          <div class="selected-file-info">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span id="selectedFileName">archivo.md</span>
           </div>
-          <button class="btn-compact" onclick="clearSelectedFile()">✕ Quitar</button>
+          <button class="btn-compact" onclick="clearSelectedFile()">Quitar</button>
+        </div>
+      </div>
+
+      <!-- Result Banner -->
+      <div class="result-card" id="resultCard">
+        <div class="result-header">
+          <div class="result-title-group">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+            <span class="result-title" id="resultDocTitle">Documento Convertido</span>
+          </div>
+          <div class="result-header-meta">
+            <span class="result-badge">Listo &lt; 20ms</span>
+            <button type="button" class="result-dismiss-btn" onclick="dismissResultCard()" title="Cerrar aviso y ampliar editor" aria-label="Cerrar aviso">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="result-path-box" id="resultPath">...</div>
+
+        <div class="result-actions">
+          <button class="btn-action btn-action-primary" onclick="openGeneratedDoc()">
+            Abrir en Navegador
+          </button>
+          <button class="btn-action btn-action-secondary" id="copyLinkBtn" onclick="copyGeneratedLink()">
+            Copiar Enlace
+          </button>
+          <button class="btn-action btn-action-secondary" onclick="openCurrentFolder()">
+            Abrir Carpeta
+          </button>
+          <button class="btn-action btn-action-secondary" onclick="openIndexInBrowser()">
+            Ver Índice
+          </button>
         </div>
       </div>
 
       <div class="dual-action-grid">
         <button class="btn-action-hero btn-hero-primary" id="pasteAndConvertBtn" onclick="pasteAndConvert()" title="Pega el portapapeles y compila a HTML en un solo clic (Ctrl+Shift+V)">
           <span class="btn-hero-main-label">
-            <span style="font-size: 1.05rem;">📋⚡</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>Pegar y Convertir</span>
           </span>
-          <span class="btn-hero-sub-label">1 Clic · Portapapeles (Ctrl+Shift+V)</span>
+          <span class="btn-hero-sub-label">Ctrl+Shift+V</span>
         </button>
         <button class="btn-action-hero btn-hero-secondary" id="convertBtn" onclick="performConversion()" title="Convierte el texto o archivo actual">
           <span class="btn-hero-main-label">
-            <span>⚡</span>
             <span>Convertir Actual</span>
           </span>
-          <span class="btn-hero-sub-label">(Ctrl + Enter)</span>
+          <span class="btn-hero-sub-label">Ctrl+Enter</span>
         </button>
       </div>
-    </div>
+    </section>
 
-    <!-- Result Card -->
-    <div class="result-card" id="resultCard">
-      <div class="result-header">
-        <div class="result-title-group">
-          <span style="color: var(--success); font-size: 1.2rem;">✓</span>
-          <span class="result-title" id="resultDocTitle">Documento Convertido</span>
+    <!-- Right Column: Compact Output Path & Single-Line Recent History -->
+    <aside class="sidebar">
+      <div class="side-block">
+        <div class="side-section-title">Salida</div>
+        <div class="output-row">
+          <div class="folder-inline-path" id="currentDirPath" title="Ruta destino donde se guardan todos los HTML">Cargando...</div>
+          <div class="dir-actions">
+            <button type="button" class="icon-tool-btn" onclick="browseFolder()" title="Cambiar la carpeta raíz" aria-label="Cambiar carpeta raíz">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </button>
+            <button type="button" class="icon-tool-btn" onclick="openCurrentFolder()" title="Abrir carpeta en el Explorador de Windows" aria-label="Explorar carpeta">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </button>
+            <button type="button" class="icon-tool-btn" onclick="openLogs()" title="Ver archivo de registro de depuración (debug_log.txt)" aria-label="Ver logs">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            </button>
+          </div>
         </div>
-        <span class="status-capsule" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">Listo en &lt; 20ms</span>
       </div>
 
-      <div class="result-path-box" id="resultPath">...</div>
-
-      <div class="result-actions">
-        <button class="btn-action btn-action-primary" onclick="openGeneratedDoc()">
-          🌐 Abrir en Navegador
-        </button>
-        <button class="btn-action btn-action-secondary" id="copyLinkBtn" onclick="copyGeneratedLink()">
-          📋 Copiar Enlace
-        </button>
-        <button class="btn-action btn-action-secondary" onclick="openCurrentFolder()">
-          📁 Abrir Carpeta
-        </button>
-        <button class="btn-action btn-action-secondary" onclick="openIndexInBrowser()">
-          📚 Ver Índice
-        </button>
+      <div class="side-block recent-section" id="recentSection">
+        <div class="recent-header">
+          <span>Recientes</span>
+          <span id="recentCount"></span>
+        </div>
+        <div class="recent-list" id="recentList">
+          <!-- Generado dinámicamente -->
+        </div>
       </div>
-    </div>
-
-    <!-- Recent Conversions Section -->
-    <div class="recent-section" id="recentSection">
-      <div class="recent-header">
-        <span>Historial de Conversiones Recientes</span>
-        <span id="recentCount"></span>
-      </div>
-      <div class="recent-list" id="recentList">
-        <!-- Generado dinámicamente -->
-      </div>
-    </div>
+    </aside>
   </main>
 
   <div class="toast" id="toast">Notificación</div>
