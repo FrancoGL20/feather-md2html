@@ -48,6 +48,7 @@ from md2html.adapters.os_win32 import (
     find_free_port,
     get_clipboard_text,
     get_dynamic_window_geometry,
+    get_fixed_window_geometry,
     get_server_port,
     is_app_window_alive as _check_hwnd_alive,
     launch_desktop_window as _launch_chromium,

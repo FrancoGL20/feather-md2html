@@ -32,13 +32,32 @@ async function fetchWithRetry(url, options = {}, retries = 2, delayMs = 350, tim
   throw lastErr;
 }
 
+function formatCompactPath(fullPath) {
+  if (!fullPath) return 'Cargando...';
+  const normalized = String(fullPath).replace(/\//g, '\\');
+  const parts = normalized.split('\\').filter(Boolean);
+  if (parts.length > 1) {
+    return `...\\${parts[parts.length - 1]}`;
+  }
+  return normalized;
+}
+
+function renderRootDir(rootDir) {
+  const dirEl = document.getElementById('currentDirPath');
+  if (!dirEl) return;
+  dirEl.textContent = formatCompactPath(rootDir);
+  dirEl.title = rootDir || '';
+  if (dirEl.parentElement) {
+    dirEl.parentElement.title = rootDir || '';
+  }
+}
+
 async function loadConfig() {
   try {
     const res = await fetchWithRetry('/api/config');
     const data = await res.json();
     currentConfig = data;
-    document.getElementById('currentDirPath').textContent = data.root_dir;
-    document.getElementById('currentDirPath').title = data.root_dir;
+    renderRootDir(data.root_dir);
     document.getElementById('autoOpenToggle').checked = !!data.auto_open;
     const closeToggle = document.getElementById('closeOnConvertToggle');
     if (closeToggle) {
@@ -50,6 +69,28 @@ async function loadConfig() {
   }
 }
 
+function formatRecentTimestamp(ts) {
+  if (!ts) return '';
+  const raw = String(ts).trim();
+  const match = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return raw;
+
+  const [, dd, mm, yyyy, hhStr, min, ampm] = match;
+  const now = new Date();
+  const todayDd = String(now.getDate()).padStart(2, '0');
+  const todayMm = String(now.getMonth() + 1).padStart(2, '0');
+  const todayYyyy = String(now.getFullYear());
+
+  if (dd === todayDd && mm === todayMm && yyyy === todayYyyy) {
+    let hh = parseInt(hhStr, 10);
+    const upper = ampm.toUpperCase();
+    if (upper === 'PM' && hh !== 12) hh += 12;
+    if (upper === 'AM' && hh === 12) hh = 0;
+    return `${String(hh).padStart(2, '0')}:${min}`;
+  }
+  return `${dd}/${mm}`;
+}
+
 function renderRecentList(list) {
   const el = document.getElementById('recentList');
   const countEl = document.getElementById('recentCount');
@@ -59,25 +100,34 @@ function renderRecentList(list) {
   if (!list || list.length === 0) {
     el.innerHTML = `
       <div class="recent-empty">
-        <span class="recent-empty-icon">📂</span>
-        <div style="font-weight: 550;">No hay documentos en el historial</div>
-        <div style="font-size: 0.74rem; opacity: 0.7;">Cada documento HTML que conviertas se registrará aquí con acceso rápido.</div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-faint)" stroke-width="1.6"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <div style="font-weight: 550; color: var(--text);">Sin documentos recientes</div>
+        <div style="font-size: 11px; color: var(--text-faint);">Tus conversiones aparecerán aquí.</div>
       </div>`;
     return;
   }
-  el.innerHTML = list.map(item => `
-    <div class="recent-item">
-      <div class="recent-info">
-        <span class="recent-item-title" title="${escapeHtml(item.title || item.filename)}">${escapeHtml(item.title || item.filename)}</span>
-        <span class="recent-item-meta"><code>${escapeHtml(item.filename)}</code> · 📅 ${escapeHtml(item.timestamp || '')}</span>
-      </div>
+  el.innerHTML = list.map(item => {
+    const title = item.title || item.filename || 'Documento';
+    const metaTooltip = [title, item.timestamp, item.filename].filter(Boolean).join(' · ');
+    const shortTime = formatRecentTimestamp(item.timestamp);
+    return `
+    <div class="recent-item" title="${escapeHtml(metaTooltip)}">
+      <span class="recent-item-title">${escapeHtml(title)}</span>
+      <span class="recent-item-time">${escapeHtml(shortTime)}</span>
       <div class="recent-actions-group">
-        <button class="btn-compact" onclick="openUrl('${escapeAttr(item.file_url)}')" title="Abrir en el navegador">🌐 Abrir</button>
-        <button class="btn-compact" onclick="copyText('${escapeAttr(item.file_url)}', 'Enlace copiado al portapapeles')" title="Copiar enlace">📋 Copiar</button>
-        <button class="btn-compact btn-delete" onclick="deleteRecentDoc('${escapeAttr(item.filename)}', '${escapeAttr(item.file_path)}', '${escapeAttr(item.title || item.filename)}')" title="Eliminar documento y borrar archivo HTML">🗑️ Eliminar</button>
+        <button type="button" class="row-icon-btn" onclick="openUrl('${escapeAttr(item.file_url)}')" title="Abrir en el navegador" aria-label="Abrir documento">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </button>
+        <button type="button" class="row-icon-btn" onclick="copyText('${escapeAttr(item.file_url)}', 'Enlace copiado al portapapeles')" title="Copiar enlace" aria-label="Copiar enlace">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button type="button" class="row-icon-btn btn-delete" onclick="deleteRecentDoc('${escapeAttr(item.filename)}', '${escapeAttr(item.file_path)}', '${escapeAttr(title)}')" title="Eliminar documento y borrar archivo HTML" aria-label="Eliminar documento">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        </button>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 function escapeHtml(str) {
@@ -122,65 +172,51 @@ function updateHeroButtons() {
   const convertBtn = document.getElementById('convertBtn');
   if (!pasteBtn || !convertBtn) return;
 
+  const iconBolt = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+
   if (activeTab === 'file') {
-    // Primary button converts the file
     pasteBtn.onclick = performConversion;
     pasteBtn.title = "Convierte el archivo seleccionado a documento HTML";
     const mainLabel = pasteBtn.querySelector('.btn-hero-main-label');
     if (mainLabel) {
-      mainLabel.innerHTML = `
-        <span style="font-size: 1.05rem;">📄⚡</span>
-        <span>Convertir Archivo</span>
-      `;
+      mainLabel.innerHTML = `${iconBolt}<span>Convertir Archivo</span>`;
     }
     const subLabel = pasteBtn.querySelector('.btn-hero-sub-label');
     if (subLabel) {
-      subLabel.textContent = "Convierte el .md seleccionado";
+      subLabel.textContent = ".md seleccionado";
     }
 
-    // Secondary button offers paste & convert
     convertBtn.onclick = pasteAndConvert;
     convertBtn.title = "Pega el portapapeles y compila a HTML";
     const secMainLabel = convertBtn.querySelector('.btn-hero-main-label');
     if (secMainLabel) {
-      secMainLabel.innerHTML = `
-        <span>📋</span>
-        <span>Pegar y Convertir</span>
-      `;
+      secMainLabel.innerHTML = `<span>Pegar y Convertir</span>`;
     }
     const secSubLabel = convertBtn.querySelector('.btn-hero-sub-label');
     if (secSubLabel) {
-      secSubLabel.textContent = "(Portapapeles)";
+      secSubLabel.textContent = "Ctrl+Shift+V";
     }
   } else {
-    // Text tab: Primary button is Paste & Convert
     pasteBtn.onclick = pasteAndConvert;
     pasteBtn.title = "Pega el portapapeles y compila a HTML en un solo clic (Ctrl+Shift+V)";
     const mainLabel = pasteBtn.querySelector('.btn-hero-main-label');
     if (mainLabel) {
-      mainLabel.innerHTML = `
-        <span style="font-size: 1.05rem;">📋⚡</span>
-        <span>Pegar y Convertir</span>
-      `;
+      mainLabel.innerHTML = `${iconBolt}<span>Pegar y Convertir</span>`;
     }
     const subLabel = pasteBtn.querySelector('.btn-hero-sub-label');
     if (subLabel) {
-      subLabel.textContent = "1 Clic · Portapapeles (Ctrl+Shift+V)";
+      subLabel.textContent = "Ctrl+Shift+V";
     }
 
-    // Secondary button converts current textarea
     convertBtn.onclick = performConversion;
     convertBtn.title = "Convierte el texto actual";
     const secMainLabel = convertBtn.querySelector('.btn-hero-main-label');
     if (secMainLabel) {
-      secMainLabel.innerHTML = `
-        <span>⚡</span>
-        <span>Convertir Actual</span>
-      `;
+      secMainLabel.innerHTML = `<span>Convertir Actual</span>`;
     }
     const secSubLabel = convertBtn.querySelector('.btn-hero-sub-label');
     if (secSubLabel) {
-      secSubLabel.textContent = "(Ctrl + Enter)";
+      secSubLabel.textContent = "Ctrl+Enter";
     }
   }
 }
@@ -227,14 +263,37 @@ async function closeAppWindow() {
   } catch (e) {}
 }
 
+function togglePreferencesPopover(event) {
+  if (event) event.stopPropagation();
+  const pop = document.getElementById('preferencesPopover');
+  const btn = document.getElementById('settingsBtn');
+  if (!pop || !btn) return;
+  const isOpen = pop.classList.toggle('open');
+  btn.classList.toggle('active', isOpen);
+  btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+}
+
+function closePreferencesPopover() {
+  const pop = document.getElementById('preferencesPopover');
+  const btn = document.getElementById('settingsBtn');
+  if (!pop || !btn || !pop.classList.contains('open')) return;
+  pop.classList.remove('open');
+  btn.classList.remove('active');
+  btn.setAttribute('aria-expanded', 'false');
+}
+
+function dismissResultCard() {
+  const card = document.getElementById('resultCard');
+  if (card) card.style.display = 'none';
+}
+
 async function browseFolder() {
   try {
     const res = await fetch('/api/browse-folder', { method: 'POST' });
     const data = await res.json();
     if (data.chosen_path) {
       currentConfig.root_dir = data.chosen_path;
-      document.getElementById('currentDirPath').textContent = data.chosen_path;
-      document.getElementById('currentDirPath').title = data.chosen_path;
+      renderRootDir(data.chosen_path);
       showToast('Directorio raíz actualizado');
       loadConfig();
     }
@@ -303,7 +362,7 @@ async function pasteClipboard() {
       updateCounters();
       showToast('Texto pegado del portapapeles');
     } else {
-      showToast('⚠️ El portapapeles está vacío o no contiene texto');
+      showToast('El portapapeles está vacío o no contiene texto');
     }
   } catch (e) {
     showToast('Usa Ctrl + V para pegar');
@@ -328,12 +387,12 @@ async function pasteAndConvert() {
     text = await getClipboardText();
   } catch (err) {
     console.error('Error al leer portapapeles:', err);
-    showToast('⚠️ No se pudo leer el portapapeles. Usa Ctrl+V y presiona Convertir');
+    showToast('No se pudo leer el portapapeles. Usa Ctrl+V y presiona Convertir');
     return;
   }
 
   if (!text || !text.trim()) {
-    showToast('⚠️ El portapapeles está vacío o no contiene texto');
+    showToast('El portapapeles está vacío o no contiene texto');
     return;
   }
 
@@ -345,7 +404,7 @@ async function pasteAndConvert() {
   ta.value = text;
   updateCounters();
 
-  showToast('⚡ Pegando del portapapeles y convirtiendo...');
+  showToast('Pegando del portapapeles y convirtiendo...');
   await performConversion();
 }
 
@@ -407,9 +466,9 @@ async function performConversion() {
   } catch (err) {
     console.error('Error al convertir:', err);
     if (err && err.name === 'AbortError') {
-      showToast('⚠️ Tiempo de espera agotado con el motor (Timeout). Revisa Ver Logs');
+      showToast('Tiempo de espera agotado con el motor (Timeout). Revisa Logs');
     } else {
-      showToast('⚠️ Error de comunicación con el motor. Revisa Ver Logs');
+      showToast('Error de comunicación con el motor. Revisa Logs');
     }
   } finally {
     [pasteBtn, convertBtn].forEach(b => {
@@ -501,7 +560,20 @@ window.addEventListener('drop', (e) => {
   }
 });
 
+document.addEventListener('click', (e) => {
+  const pop = document.getElementById('preferencesPopover');
+  const btn = document.getElementById('settingsBtn');
+  if (!pop || !pop.classList.contains('open')) return;
+  if (!pop.contains(e.target) && (!btn || !btn.contains(e.target))) {
+    closePreferencesPopover();
+  }
+});
+
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closePreferencesPopover();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
     e.preventDefault();
     pasteAndConvert();
@@ -532,22 +604,22 @@ function updateEngineStatus(isActive) {
     if (capsule) {
       capsule.style.background = 'var(--success-surface)';
       capsule.style.color = 'var(--success)';
-      capsule.style.borderColor = 'rgba(16, 185, 129, 0.25)';
+      capsule.style.borderColor = 'rgba(91, 168, 123, 0.22)';
     }
     if (dot) {
       dot.style.background = 'var(--success)';
-      dot.style.boxShadow = '0 0 8px var(--success)';
+      dot.style.boxShadow = 'none';
     }
   } else {
     if (text) text.textContent = 'Reconectando...';
     if (capsule) {
-      capsule.style.background = 'rgba(239, 68, 68, 0.14)';
+      capsule.style.background = 'var(--danger-surface)';
       capsule.style.color = 'var(--danger)';
-      capsule.style.borderColor = 'rgba(239, 68, 68, 0.25)';
+      capsule.style.borderColor = 'rgba(201, 104, 104, 0.25)';
     }
     if (dot) {
       dot.style.background = 'var(--danger)';
-      dot.style.boxShadow = '0 0 8px var(--danger)';
+      dot.style.boxShadow = 'none';
     }
   }
 }
@@ -669,34 +741,5 @@ window.addEventListener('pagehide', (e) => {
 });
 window.addEventListener('beforeunload', notifyShutdown);
 
-function adjustWindowSize() {
-  const sw = window.screen.availWidth || window.screen.width;
-  const sh = window.screen.availHeight || window.screen.height;
-  if (!sw || !sh) return;
-
-  let targetW, targetH;
-  if (sw >= 1600) {
-    targetW = 750;
-    targetH = Math.min(680, Math.round(sh * 0.68));
-  } else {
-    targetW = Math.max(680, Math.min(1280, Math.round(sw * 0.85)));
-    targetH = Math.max(560, Math.min(760, Math.round(sh * 0.86)));
-  }
-  const posX = Math.max(0, Math.round((sw - targetW) / 2));
-  const posY = Math.max(0, Math.round((sh - targetH) / 2));
-
-  try {
-    window.resizeTo(targetW, targetH);
-    window.moveTo(posX, posY);
-  } catch (e) {}
-
-  fetch('/api/adjust-window', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ screen_w: sw, screen_h: sh })
-  }).catch(() => {});
-}
-
-adjustWindowSize();
 loadConfig();
 updateCounters();

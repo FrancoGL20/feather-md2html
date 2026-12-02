@@ -26,15 +26,20 @@ from md2html.adapters.os_win32.system_tray import (
     _UnionU,
 )
 from md2html.adapters.os_win32.window_manager import (
+    FIXED_WINDOW_HEIGHT,
+    FIXED_WINDOW_WIDTH,
     find_and_adjust_app_window,
     find_app_hwnds,
     get_dynamic_window_geometry,
+    get_fixed_window_geometry,
     close_app_window,
     is_app_window_alive,
 )
 
 __all__ = [
     "DEFAULT_PORT",
+    "FIXED_WINDOW_HEIGHT",
+    "FIXED_WINDOW_WIDTH",
     "GUID",
     "NOTIFYICONDATAW",
     "SINGLE_INSTANCE_MUTEX_NAME",
@@ -50,6 +55,7 @@ __all__ = [
     "find_free_port",
     "get_clipboard_text",
     "get_dynamic_window_geometry",
+    "get_fixed_window_geometry",
     "get_server_port",
     "is_app_window_alive",
     "launch_desktop_window",
