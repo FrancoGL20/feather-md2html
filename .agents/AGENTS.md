@@ -343,17 +343,15 @@ El despacho de rutas se realiza mediante la tabla declarativa `HttpRouter` en `m
 | `/api/logs` | `GET` | Obtiene las líneas más recientes del archivo de registro `debug_log.txt` | Ninguno | `{ logs: string[] }` |
 | `/api/open-logs` | `POST` | Abre el archivo `debug_log.txt` en el Bloc de notas o editor nativo de Windows | Ninguno | `{ status: "opened" }` |
 
-### 5.4. Dimensionamiento Dinámico Adaptativo y Control Nativo de Ventana (`md2html/adapters/os_win32/window_manager.py`)
+### 5.4. Dimensionamiento Fijo Universal DPI-Aware y Control Nativo de Ventana (`md2html/adapters/os_win32/window_manager.py`)
 
-La aplicación detecta dinámicamente la resolución y escala de la pantalla activa mediante `user32.GetSystemMetrics` y `SetProcessDpiAwareness`:
+Para evitar variaciones de layout entre monitores o escalados de Windows (`100%`, `125%`, `150%`, `200%`), la aplicación utiliza un tamaño lógico fijo universal (`FIXED_WINDOW_WIDTH = 840`, `FIXED_WINDOW_HEIGHT = 590` DIPs):
 
-1. **Monitor Grande de Escritorio ($\ge 1600\text{px}$, ej. 1920x1080, 2K, 4K):**
-   - Inicia con dimensiones compactas (`750x680px`), centrada en pantalla para facilitar el trabajo lado a lado con editores de código o navegadores.
-2. **Laptop o Pantalla Mediana/Pequeña ($< 1600\text{px}$, ej. 1366x768, 1280x720, 1536x864):**
-   - Inicia con tamaño amplio y cómodo (`85%` del ancho y `86%` del alto disponible), garantizando lectura fluida sin solaparse con la barra de tareas.
-3. **Control Nativo Win32 contra Cache de Estado Maximizado:**
-   - Para prevenir que Microsoft Edge recuerde un estado maximizado previo, un hilo en segundo plano localiza la ventana de la app (`find_and_adjust_app_window`), invoca `ShowWindow(hwnd, SW_RESTORE)` y aplica las coordenadas exactas con `SetWindowPos`.
-   - La interfaz cliente (`ui/app.js`) reporta sus métricas reales vía `POST /api/adjust-window` al inicializar para sincronizar entornos multimonitor.
+1. **Tamaño Fijo Centrado en Área Útil Lógica:**
+   - `get_fixed_window_geometry()` (expuesto también mediante el alias retrocompatible `get_dynamic_window_geometry()`) consulta el área útil lógica (`rcWork / scale`) del monitor principal y abre siempre una ventana compacta de `840×590` píxeles lógicos centrada en pantalla (con clamp defensivo únicamente si una pantalla tuviera un área útil inferior a `864×638` DIPs).
+2. **Escalado Físico por Ventana (`GetDpiForWindow` / `GetDpiForMonitor`):**
+   - Dado que el proceso Python activa `SetProcessDpiAwareness(2)`, `find_and_adjust_app_window()` invoca `ShowWindow(hwnd, SW_RESTORE)` para ignorar estados maximizados cacheados por Edge/Chrome y multiplica los `840×590` DIPs por el factor de escala real del monitor donde abrió la ventana antes de ejecutar `SetWindowPos`.
+   - El cliente web (`ui/app.js`) no recalcula ni redimensiona la ventana por porcentajes de `window.screen.availWidth`, evitando condiciones de carrera entre JS y Win32.
 
 ### 5.5. Arquitectura de Portapapeles Nativo y Persistencia de Origen (Zero-Prompts)
 
