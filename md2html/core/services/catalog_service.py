@@ -92,11 +92,11 @@ def generate_index_html(root_dir: Path, known_titles: Optional[Dict[str, str]] =
               <span class="doc-card-icon">{ICON_DOC}</span>
               <h2 class="doc-card-title"><a href="./{fn}">{ttl}</a></h2>
             </div>
-            <span class="doc-card-date">📅 {dt_s}</span>
+            <span class="doc-card-date">{dt_s}</span>
           </div>
           <div class="doc-card-meta">
             <code class="doc-card-slug">{fn}</code>
-            <span class="doc-card-size">💾 {doc['size_kb']} KB</span>
+            <span class="doc-card-size">{doc['size_kb']} KB</span>
           </div>
           <div class="doc-card-actions">
             <a href="./{fn}" class="doc-btn doc-btn-primary">{ICON_DOC} Abrir Documento</a>
@@ -111,7 +111,9 @@ def generate_index_html(root_dir: Path, known_titles: Optional[Dict[str, str]] =
         if items_html
         else """
     <div class="empty-state">
-      <div class="empty-state-icon">📂</div>
+      <div class="empty-state-icon">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+      </div>
       <h3>No hay documentos generados todavía</h3>
       <p>Genera tu primer documento desde la aplicación de escritorio y aparecerá listado aquí automáticamente.</p>
     </div>

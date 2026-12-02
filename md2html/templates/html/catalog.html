@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Índice de Documentos HTML</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f97316' stroke-width='2'><path d='M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'></path></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b93c9' stroke-width='2'><path d='M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'></path></svg>">
   <style>
 {common_styles}
 
@@ -12,8 +12,8 @@
   </style>
 </head>
 <body>
-  <div class="container">
-    <nav class="top-nav-bar" aria-label="Navegación">
+  <nav class="top-nav-bar" aria-label="Navegación">
+    <div class="top-nav-inner">
       <div class="nav-links-group">
         <a href="{newest_link}" class="nav-pill-btn" title="Ir al documento más nuevo creado">
           {icon_bolt}
@@ -25,8 +25,10 @@
         <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
         <span>Tema</span>
       </button>
-    </nav>
+    </div>
+  </nav>
 
+  <div class="container">
     <header class="index-header">
       <div class="index-title-area">
         <h1>Biblioteca de Documentos</h1>
@@ -44,7 +46,6 @@
     </div>
 
     <footer>
-      <span>Biblioteca Markdown HTML</span>
       <span>Directorio Raíz: {root_dir_escaped}</span>
     </footer>
   </div>

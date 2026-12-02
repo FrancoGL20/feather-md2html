@@ -564,13 +564,15 @@ def parse_markdown(
     if len(toc_items) >= 3:
         toc_li = []
         for lvl, text, slug in toc_items:
-            pad = "&nbsp;&nbsp;" if lvl == 3 else ""
-            toc_li.append(f'<li>{pad}<a href="#{slug}">{escape(text)}</a></li>')
+            cls_attr = ' class="toc-sub"' if lvl == 3 else ""
+            toc_li.append(f'<li{cls_attr}><a href="#{slug}">{escape(text)}</a></li>')
         toc_html = (
-            f'<details class="toc-box" open>\n'
-            f"  <summary>📑 Índice de Contenidos</summary>\n"
-            f'  <nav class="toc-nav"><ul>{"".join(toc_li)}</ul></nav>\n'
-            f"</details>"
+            f'<aside class="toc-rail" aria-label="En esta página">\n'
+            f'  <details class="toc-box" open>\n'
+            f"    <summary>En esta página</summary>\n"
+            f'    <nav class="toc-nav"><ul>{"".join(toc_li)}</ul></nav>\n'
+            f"  </details>\n"
+            f"</aside>"
         )
         toc_html = math_ctx.restore_html(toc_html)
 

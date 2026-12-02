@@ -2,85 +2,84 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 1.5rem;
-  gap: 1rem;
+  margin-bottom: 20px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
 .index-title-area h1 {
-  margin-bottom: 0.25rem;
+  margin-bottom: 4px;
 }
 
 .index-subtitle {
   color: var(--text-muted);
-  font-size: 0.95rem;
+  font-size: 14.5px;
 }
 
 .search-box-wrap {
-  margin: 1.5rem 0 2rem 0;
+  margin: 18px 0 24px 0;
   position: relative;
 }
 
 .search-input {
   width: 100%;
-  padding: 0.85rem 1rem 0.85rem 2.8rem;
-  background-color: var(--card-alt-bg);
+  padding: 10px 14px 10px 40px;
+  background-color: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: 6px;
   color: var(--text-main);
-  font-size: 0.95rem;
+  font-size: 14px;
   font-family: inherit;
   outline: none;
-  transition: all 150ms var(--spring-curve);
+  transition: border-color 120ms ease;
 }
 
 .search-input:focus {
   border-color: var(--primary);
-  background-color: var(--card-bg);
-  box-shadow: 0 0 0 3px var(--primary-surface);
 }
 
 .search-icon-inside {
   position: absolute;
-  left: 1rem;
+  left: 13px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-muted);
   pointer-events: none;
+  display: flex;
 }
 
 .docs-grid {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 10px;
 }
 
 .doc-card {
-  background-color: var(--card-alt-bg);
+  background-color: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 14px;
-  padding: 1.25rem 1.45rem;
-  transition: transform 120ms var(--spring-curve), border-color 120ms ease;
+  border-radius: 6px;
+  padding: 14px 18px;
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 
 .doc-card:hover {
   border-color: var(--primary);
-  transform: translateY(-1px);
+  background-color: var(--card-alt-bg);
 }
 
 .doc-card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 0.5rem;
+  margin-bottom: 6px;
 }
 
 .doc-card-title-group {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 8px;
 }
 
 .doc-card-icon {
@@ -90,8 +89,8 @@
 }
 
 .doc-card-title {
-  font-size: 1.15rem;
-  font-weight: 650;
+  font-size: 16px;
+  font-weight: 600;
   margin: 0;
   border: none;
   padding: 0;
@@ -107,74 +106,80 @@
 }
 
 .doc-card-date {
-  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .doc-card-meta {
   display: flex;
-  gap: 0.85rem;
+  gap: 12px;
   align-items: center;
-  margin-bottom: 1rem;
+  margin-bottom: 12px;
 }
 
 .doc-card-slug {
-  font-size: 0.78rem;
+  font-size: 12px;
 }
 
 .doc-card-size {
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: var(--text-faint);
 }
 
 .doc-card-actions {
   display: flex;
-  gap: 0.6rem;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .doc-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.85rem;
-  border-radius: 8px;
-  font-size: 0.82rem;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 5px;
+  font-size: 12.5px;
   font-weight: 550;
   text-decoration: none;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 120ms ease;
+  transition: background-color 100ms ease, border-color 100ms ease;
   user-select: none;
 }
 
-.doc-btn:active {
-  transform: scale(0.96);
-}
-
 .doc-btn-primary {
-  background-color: var(--primary);
+  background-color: #4b6190;
   color: #ffffff;
 }
 
 .doc-btn-primary:hover {
-  background-color: var(--primary-hover);
+  background-color: #576fa3;
   text-decoration: none;
 }
 
 .doc-btn-secondary {
-  background-color: var(--card-bg);
+  background-color: var(--card-alt-bg);
   border-color: var(--border-color);
   color: var(--text-main);
 }
 
 .doc-btn-secondary:hover {
-  background-color: var(--card-alt-bg);
+  background-color: var(--card-bg);
+  border-color: var(--primary);
 }
 
 .empty-state {
   text-align: center;
-  padding: 3.5rem 1rem;
+  padding: 48px 16px;
   color: var(--text-muted);
+  border: 1px dashed var(--border-color);
+  border-radius: 6px;
 }
-.empty-state-icon { font-size: 3rem; margin-bottom: 0.5rem; }
+.empty-state-icon {
+  margin-bottom: 10px;
+  color: var(--text-faint);
+  display: flex;
+  justify-content: center;
+}

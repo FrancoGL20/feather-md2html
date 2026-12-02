@@ -1,21 +1,20 @@
 /* MathJax LaTeX Rendering (100% Offline & Vectorial SVG) */
 .math-block {
-  margin: 1.6rem 0 2rem 0;
-  padding: 1.35rem 1.6rem;
-  background-color: var(--card-alt-bg);
+  margin: 20px 0;
+  padding: 18px 20px;
+  background-color: var(--card-bg);
   border: 1px solid var(--border-color);
-  border-radius: 14px;
+  border-radius: 6px;
   display: flex;
   justify-content: center;
   align-items: center;
   overflow-x: auto;
   overflow-y: hidden;
-  box-shadow: var(--shadow-sm);
-  transition: border-color 200ms ease, box-shadow 200ms ease;
+  transition: border-color 150ms ease;
 }
 
 .math-block:hover {
-  border-color: rgba(249, 115, 22, 0.28);
+  border-color: var(--primary);
 }
 
 .math-block mjx-container[jax="SVG"] {
