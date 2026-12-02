@@ -125,7 +125,7 @@ function exportMermaidDiagram(id, format, action) {
   }
 
   const isLight = document.documentElement.classList.contains('light');
-  const bgColor = isLight ? '#ffffff' : '#111114';
+  const bgColor = isLight ? '#ffffff' : '#16181c';
 
   const clonedSvg = svgEl.cloneNode(true);
 
