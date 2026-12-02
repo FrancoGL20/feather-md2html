@@ -604,7 +604,7 @@ echo "Hello from tilde block"
 ~~~"""
         html = md_engine.compile_markdown_to_body(md)
         self.assertIn('<div class="code-block">', html)
-        self.assertIn('<span>BASH</span>', html)
+        self.assertIn('data-ui-text="BASH"', html)
         m = re.search(r"<pre><code>([\s\S]*?)</code></pre>", html)
         self.assertIsNotNone(m)
         self.assertEqual(re.sub(r"<[^>]+>", "", m.group(1)), 'echo "Hello from tilde block"')
@@ -808,7 +808,7 @@ class TestListHierarchy(unittest.TestCase):
 * Siguiente punto
 """
         html = md_engine.compile_markdown_to_body(md)
-        self.assertIn('<span>JSON</span>', html)
+        self.assertIn('data-ui-text="JSON"', html)
         m = re.search(r"<pre><code>([\s\S]*?)</code></pre>", html)
         self.assertIsNotNone(m)
         self.assertEqual(re.sub(r"<[^>]+>", "", m.group(1)), '{"status": "active", "port": 8080}')
@@ -946,7 +946,7 @@ class TestMermaidDiagrams(IsolatedEnvironmentTestCase):
         body = parsed["body"]
         self.assertIn('class="mermaid-block" id="block-mermaid-1"', body)
         self.assertIn('class="mermaid-header"', body)
-        self.assertIn('<span>Diagrama Mermaid</span>', body)
+        self.assertIn('data-ui-text="Diagrama Mermaid"', body)
         self.assertIn('class="mermaid-export-wrapper"', body)
         self.assertIn("toggleMermaidExportMenu('mermaid-1', event)", body)
         self.assertIn('id="export-menu-mermaid-1"', body)
@@ -998,7 +998,7 @@ sequenceDiagram
         body = parsed["body"]
         self.assertNotIn("mermaid-block", body)
         self.assertIn('class="code-block"', body)
-        self.assertIn("<span>PYTHON</span>", body)
+        self.assertIn('data-ui-text="PYTHON"', body)
 
     def test_mermaid_runtime_inlined_offline_when_present(self):
         md = "# Arquitectura de Sistema\n\n```mermaid\ngraph LR\n  Client --> Server\n```"
@@ -1463,7 +1463,7 @@ class TestCodeBlockWrapFeature(unittest.TestCase):
         self.assertIn('class="copy-btn wrap-btn active"', body)
         self.assertIn('onclick="toggleCodeWrap(this)"', body)
         self.assertIn('title="Desactivar ajuste de línea"', body)
-        self.assertIn('<span>Ajuste</span>', body)
+        self.assertIn('data-ui-text="Ajuste"', body)
         self.assertIn('onclick="copyCode(this)"', body)
         m = re.search(r"<pre><code>([\s\S]*?)</code></pre>", body)
         self.assertIsNotNone(m)
@@ -1614,11 +1614,11 @@ class TestBugfixRegressions202611(unittest.TestCase):
 
         # TOC must show clean visible link text without raw Markdown syntax or file:/// URLs
         self.assertIn(
-            '<a href="#paso-3-abrir-el-formulario-de-observacion-l512">Paso 3: Abrir el formulario de observación (L512)</a>',
+            '<a href="#paso-3-abrir-el-formulario-de-observacion-l512" class="ui-text" data-ui-text="Paso 3: Abrir el formulario de observación (L512)"></a>',
             toc,
         )
         self.assertIn(
-            '<a href="#paso-4-revisar-guia-externa-y-app-form">Paso 4: Revisar Guía Externa y &lt;app-form&gt;</a>',
+            '<a href="#paso-4-revisar-guia-externa-y-app-form" class="ui-text" data-ui-text="Paso 4: Revisar Guía Externa y &lt;app-form&gt;"></a>',
             toc,
         )
         self.assertNotIn("file:///", toc)
@@ -1635,6 +1635,209 @@ class TestBugfixRegressions202611(unittest.TestCase):
             body,
         )
         self.assertNotIn("filecusers", body)
+
+
+class _SilentZoneTextInspector:
+    """Walks HTML elements and records non-whitespace DOM text nodes per tracked zone."""
+
+    def __init__(self, include_code_pre: bool = False):
+        from html.parser import HTMLParser
+
+        outer = self
+        self.zone_texts = {
+            "top-nav-bar": [],
+            "header-meta": [],
+            "toc-rail": [],
+            "code-header": [],
+            "mermaid-header": [],
+            "mermaid-loading": [],
+            "footer": [],
+            "code-pre": [],
+            "main-prose": [],
+            "h1": [],
+        }
+        self.zone_aria_hidden = {}
+        self._stack = []
+
+        class _Parser(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                attr_map = dict(attrs)
+                cls_list = (attr_map.get("class") or "").split()
+                matched = []
+                for z in (
+                    "top-nav-bar",
+                    "header-meta",
+                    "toc-rail",
+                    "code-header",
+                    "mermaid-header",
+                    "mermaid-loading",
+                ):
+                    if z in cls_list:
+                        matched.append(z)
+                        outer.zone_aria_hidden[z] = attr_map.get("aria-hidden")
+                if tag == "footer":
+                    matched.append("footer")
+                    outer.zone_aria_hidden["footer"] = attr_map.get("aria-hidden")
+                if tag == "pre" and include_code_pre:
+                    # Only track <pre> inside .code-block (not .mermaid-source)
+                    if any("code-block" in s[2] for s in outer._stack) and not any(
+                        "mermaid-source" in s[2] for s in outer._stack
+                    ):
+                        matched.append("code-pre")
+                        outer.zone_aria_hidden["code-pre"] = attr_map.get("aria-hidden")
+                if tag == "h1":
+                    matched.append("h1")
+                if tag == "p" and any(s[0] == "main" for s in outer._stack):
+                    matched.append("main-prose")
+                outer._stack.append((tag, matched, cls_list))
+
+            def handle_endtag(self, tag):
+                for idx in range(len(outer._stack) - 1, -1, -1):
+                    if outer._stack[idx][0] == tag:
+                        del outer._stack[idx:]
+                        break
+
+            def handle_data(self, data):
+                if not data or not data.strip():
+                    return
+                for _tag, zones, _cls in outer._stack:
+                    for z in zones:
+                        outer.zone_texts[z].append(data.strip())
+
+        self._parser = _Parser(convert_charrefs=True)
+
+    def feed(self, html_str: str) -> None:
+        self._parser.feed(html_str)
+        self._parser.close()
+
+
+class TestReadAloudSilence(IsolatedEnvironmentTestCase):
+    """Verifica que todos los controles de UI y metadatos queden mudos para Edge Leer en voz alta."""
+
+    def test_all_ui_chrome_and_metadata_have_zero_dom_text_nodes(self):
+        md = (
+            "# Título Principal del Documento\n\n"
+            "Párrafo inicial con `código inline` importante.\n\n"
+            "## Sección Uno\n\n"
+            "Texto de la sección uno.\n\n"
+            "```python\n"
+            "def saludar(nombre):\n"
+            "\treturn f\"Hola {nombre}\"\n"
+            "```\n\n"
+            "## Sección Dos\n\n"
+            "```mermaid\n"
+            "graph TD\n"
+            "  A --> B\n"
+            "```\n\n"
+            "### Subsección Final\n\n"
+            "Párrafo final legible.\n"
+        )
+        res = md_engine.convert_and_update_library(
+            md, str(self.test_root), read_code_aloud=False
+        )
+        html_out = Path(res["file_path"]).read_text(encoding="utf-8")
+
+        inspector = _SilentZoneTextInspector(include_code_pre=True)
+        inspector.feed(html_out)
+
+        for zone in (
+            "top-nav-bar",
+            "header-meta",
+            "toc-rail",
+            "code-header",
+            "mermaid-header",
+            "mermaid-loading",
+            "footer",
+            "code-pre",
+        ):
+            self.assertEqual(
+                inspector.zone_texts[zone],
+                [],
+                f"La zona '{zone}' no debe tener nodos de texto DOM: {inspector.zone_texts[zone]}",
+            )
+            self.assertEqual(
+                inspector.zone_aria_hidden.get(zone),
+                "true",
+                f"La zona '{zone}' debe incluir aria-hidden='true'",
+            )
+
+        # El título principal y los párrafos reales deben conservar sus nodos de texto DOM
+        self.assertIn("Título Principal del Documento", " ".join(inspector.zone_texts["h1"]))
+        prose = " ".join(inspector.zone_texts["main-prose"])
+        self.assertIn("Párrafo inicial con", prose)
+        self.assertIn("código inline", prose)
+        self.assertIn("Párrafo final legible.", prose)
+
+        # Botón de alternancia presente en barra superior cuando hay bloques de código
+        self.assertIn('id="code-read-btn"', html_out)
+        self.assertIn('data-ui-text="Código: Omitido"', html_out)
+
+    def test_read_code_aloud_true_preserves_code_text_nodes_and_active_toggle(self):
+        md = (
+            "# Doc con Código Legible\n\n"
+            "```python\n"
+            "def suma(a, b):\n"
+            "\treturn a + b\n"
+            "```\n"
+        )
+        res = md_engine.convert_and_update_library(
+            md, str(self.test_root), read_code_aloud=True
+        )
+        html_out = Path(res["file_path"]).read_text(encoding="utf-8")
+
+        inspector = _SilentZoneTextInspector(include_code_pre=True)
+        inspector.feed(html_out)
+
+        self.assertEqual(inspector.zone_texts["code-header"], [])
+        self.assertTrue(len(inspector.zone_texts["code-pre"]) > 0)
+        self.assertIn("suma", " ".join(inspector.zone_texts["code-pre"]))
+        self.assertIsNone(inspector.zone_aria_hidden.get("code-pre"))
+        self.assertIn('class="theme-toggle-btn code-read-btn active"', html_out)
+        self.assertIn('data-ui-text="Código: Legible"', html_out)
+
+    def test_document_without_code_omits_code_read_toggle_button(self):
+        md = "# Solo Prosa\n\nUn documento sin bloques de código cercados.\n"
+        res = md_engine.convert_and_update_library(
+            md, str(self.test_root), read_code_aloud=False
+        )
+        html_out = Path(res["file_path"]).read_text(encoding="utf-8")
+        self.assertNotIn('id="code-read-btn"', html_out)
+
+    def test_silent_attributes_escape_quotes_and_xss_safely(self):
+        md = (
+            '## Título con "comillas" & `<tag>`\n\n'
+            '## Segundo "encabezado"\n\n'
+            '## Tercero\n\n'
+            '```py" onclick="alert(1)\n'
+            'x = "hola"\n'
+            '```\n\n'
+            '```python\n'
+            'x = "hola"\t# <script>alert(1)</script>\n'
+            '```\n'
+        )
+        parsed = md_engine.parse_markdown(md, read_code_aloud=False)
+        toc = parsed["toc"]
+        body = parsed["body"]
+
+        self.assertIn('data-ui-text="Título con &quot;comillas&quot; &amp; &lt;tag&gt;"', toc)
+        self.assertIn('data-ui-text="PY&quot; ONCLICK=&quot;ALERT(1)"', body)
+        self.assertNotIn("<script>", body)
+        self.assertIn("&#9;", body)
+        self.assertIn('class="tok-str ui-text"', body)
+
+    def test_css_and_js_silence_primitives_present(self):
+        styles = md_engine.COMMON_STYLES
+        template = md_engine.HTML_DOC_TEMPLATE
+        mermaid_js = md_engine.MERMAID_CLIENT_JS
+
+        self.assertIn(".ui-text::after", styles)
+        self.assertIn('content: attr(data-ui-text) / "";', styles)
+        self.assertIn("user-select: none;", styles)
+        self.assertIn("function getCodeLineText(lineEl)", template)
+        self.assertIn("function setLineCodeReadability(container, makeReadable)", template)
+        self.assertIn("function toggleCodeReadAloud()", template)
+        self.assertIn("label.dataset.uiText = '✓ Copiado'", template)
+        self.assertIn("label.dataset.uiText", mermaid_js)
 
 
 if __name__ == "__main__":
