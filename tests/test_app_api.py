@@ -108,6 +108,11 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn("Markdown", body_text)
         self.assertIn("pasteAndConvertBtn", body_text)
         self.assertIn("dual-action-grid", body_text)
+        self.assertIn("page-wrap", body_text)
+        self.assertIn("editor-column", body_text)
+        self.assertIn('class="sidebar"', body_text)
+        self.assertIn("settingsBtn", body_text)
+        self.assertIn("preferencesPopover", body_text)
 
     def test_get_assets_serves_existing_icon(self):
         status, headers, body = self._http_get("/assets/app_icon.png")
@@ -238,8 +243,8 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         })
         self.assertEqual(status, 200)
         self.assertTrue(data.get("success"))
-        self.assertEqual(data.get("target_w"), 750)
-        self.assertEqual(data.get("target_h"), 680)
+        self.assertEqual(data.get("target_w"), 840)
+        self.assertEqual(data.get("target_h"), 590)
 
     def test_post_open_file_and_index(self):
         # open-file with valid url
@@ -504,12 +509,19 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         status_css, headers_css, body_css = self._http_get("/styles.css")
         self.assertEqual(status_css, 200)
         self.assertIn("text/css", headers_css.get("Content-Type", ""))
-        self.assertIn("--canvas", body_css.decode("utf-8"))
+        css_text = body_css.decode("utf-8")
+        self.assertIn("--canvas: #101113;", css_text)
+        self.assertIn("--primary: #6e85b7;", css_text)
+        self.assertIn(".prefs-popover", css_text)
+        self.assertIn(".recent-item-time", css_text)
 
         status_js, headers_js, body_js = self._http_get("/app.js")
         self.assertEqual(status_js, 200)
         self.assertIn("application/javascript", headers_js.get("Content-Type", ""))
-        self.assertIn("performConversion", body_js.decode("utf-8"))
+        js_text = body_js.decode("utf-8")
+        self.assertIn("performConversion", js_text)
+        self.assertIn("togglePreferencesPopover", js_text)
+        self.assertIn("dismissResultCard", js_text)
 
     def test_http_router_declarative_dispatch(self):
         from md2html.adapters.http.router import HttpRouter
