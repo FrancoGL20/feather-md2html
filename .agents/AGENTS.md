@@ -42,7 +42,8 @@ MarkdownToHTML_App/
 │   │   └── services/          # Casos de uso de aplicación
 │   │       ├── catalog_service.py    # Generación de index.html, latest.html y eliminación segura
 │   │       ├── conversion_service.py # Orquestación de compilación y actualización de biblioteca
-│   │       └── lifecycle_service.py  # Estado encapsulado (AppLifecycleState) y bucle del watchdog
+│   │       ├── lifecycle_service.py  # Estado encapsulado (AppLifecycleState) y bucle del watchdog
+│   │       └── retention_service.py  # Cuota por tamaño con histéresis, escaneo rápido y purga de antiguos
 │   │
 │   ├── adapters/              # CAPA DE INFRAESTRUCTURA Y ADAPTADORES
 │   │   ├── http/              # Adaptador primario REST HTTP
@@ -72,14 +73,15 @@ MarkdownToHTML_App/
 │   ├── styles.css             # Sistema de diseño CSS3 y tokens Volcanic Amber
 │   └── app.js                 # Lógica reactiva cliente, Web Worker de latidos y comunicación API
 │
-├── tests/                     # Suite exhaustiva modular (187 tests con unittest nativo, zero-bloatware)
+├── tests/                     # Suite exhaustiva modular (218 tests con unittest nativo, zero-bloatware)
 │   ├── __init__.py            # Inicializador de paquete de pruebas
 │   ├── test_helpers.py        # Clases base aisladas en carpetas temporales y mocks
-│   ├── test_md_engine.py      # 104 tests: AST, llamadas, tablas, kbd, listas anidadas, code wrap, syntax lexer, slugify, mermaid, latex math, caché
-│   ├── test_app_api.py        # 43 tests: Endpoints REST GET/POST, router, modelos, assets, UI modular, tray y portapapeles
+│   ├── test_md_engine.py      # 119 tests: AST, llamadas, tablas, kbd, listas anidadas, code wrap, syntax lexer, slugify, mermaid, latex math, caché
+│   ├── test_app_api.py        # 49 tests: Endpoints REST GET/POST, router, modelos, assets, UI modular, tray, portapapeles y retención
+│   ├── test_retention_service.py # 9 tests: Retención por tamaño con histéresis, protección de archivo nuevo, caché y catálogo
 │   ├── test_tray_manager.py   # 7 tests: Estructuras Win32, ciclo de vida del hilo, menús, callbacks y globo
 │   ├── test_window_geometry.py# 9 tests: Dimensiones responsivas de pantalla escritorio vs laptop
-│   ├── test_config_and_history.py # 9 tests: Configuración, límite de 10 ítems, purga de fantasmas y recarga selectiva
+│   ├── test_config_and_history.py # 10 tests: Configuración, retención saneada, límite de 10 ítems, purga de fantasmas y recarga selectiva
 │   ├── test_installer_and_distribution.py # 9 tests: Integridad del instalador, accesos directos y portabilidad
 │   └── test_security.py       # 6 tests: Traversal defense en /assets/, protección y XSS en código resaltado
 │
@@ -337,9 +339,11 @@ El despacho de rutas se realiza mediante la tabla declarativa `HttpRouter` en `m
 | `/styles.css` | `GET` | Sirve la hoja de estilos del sistema de diseño | Ninguno | Hoja CSS (`ui/styles.css`) |
 | `/app.js` | `GET` | Sirve el controlador cliente de la aplicación | Ninguno | Script JS (`ui/app.js`) |
 | `/assets/<file>` | `GET` | Sirve iconos, imágenes y runtimes estáticos | Ruta relativa en URL | Binario (`image/png`, `application/javascript`, etc.) |
-| `/api/config` | `GET` | Obtiene la configuración actual | Ninguno | `{ root_dir, auto_open, close_on_convert, read_code_aloud, recent_conversions }` |
-| `/api/config` | `POST` | Actualiza la configuración persistente | `{ root_dir?: string, auto_open?: bool, close_on_convert?: bool, read_code_aloud?: bool, system_tray_enabled?: bool, close_to_tray?: bool }` | Objeto `config` actualizado |
-| `/api/convert` | `POST` | Compila Markdown y actualiza la biblioteca | `{ text?: string, file_path?: string, custom_title?: string, auto_open?: bool, read_code_aloud?: bool }` | `{ success, file_path, file_url, filename, title, index_url, latest_url, words, reading_time }` |
+| `/api/config` | `GET` | Obtiene la configuración actual | Ninguno | `{ root_dir, auto_open, close_on_convert, read_code_aloud, auto_cleanup_enabled, max_library_size_mb, cleanup_margin_mb, recent_conversions }` |
+| `/api/config` | `POST` | Actualiza la configuración persistente | `{ root_dir?: string, auto_open?: bool, close_on_convert?: bool, read_code_aloud?: bool, system_tray_enabled?: bool, close_to_tray?: bool, auto_cleanup_enabled?: bool, max_library_size_mb?: int, cleanup_margin_mb?: int }` | Objeto `config` actualizado |
+| `/api/library-stats` | `GET` | Obtiene el conteo y tamaño total de los documentos HTML en `root_dir` | Ninguno | `{ doc_count, total_bytes, total_mb, total_size_label }` |
+| `/api/cleanup-library` | `POST` | Previsualiza o ejecuta limpieza de documentos HTML antiguos por tamaño con histéresis | `{ dry_run?: bool, max_library_size_mb?: int, cleanup_margin_mb?: int }` | `{ dry_run, exceeded, deleted_count, freed_bytes, freed_mb, deleted_filenames, remaining_count, remaining_bytes, remaining_mb, recent_conversions }` |
+| `/api/convert` | `POST` | Compila Markdown, actualiza biblioteca y aplica retención si `auto_cleanup_enabled` | `{ text?: string, file_path?: string, custom_title?: string, auto_open?: bool, read_code_aloud?: bool }` | `{ success, file_path, file_url, filename, title, index_url, latest_url, words, reading_time, cleanup? }` |
 | `/api/browse-folder`| `POST` | Abre el selector de carpetas nativo de Windows | Ninguno | `{ chosen_path: string \| null }` |
 | `/api/browse-file` | `POST` | Abre el selector de archivos `.md` nativo de Windows | Ninguno | `{ file_path: string \| null, filename: string \| null }` |
 | `/api/open-file` | `POST` | Abre una URL o archivo en el navegador predeterminado | `{ url: string }` | `{ status: "opened" }` |
@@ -441,7 +445,7 @@ La interfaz SPA está desacoplada en tres módulos limpios bajo `ui/` sin librer
 2. **Panel de Ajustes de Carpeta Raíz, Bandeja y Preferencias (Engrane):**
    - Muestra la ruta actual truncada limpiamente con tipografía monospace.
    - Botones compactos para cambiar carpeta o abrir en el Explorador.
-   - Switches estilo iOS en el popover del engrane (`#preferencesPopover`) para apertura automática al convertir (`auto_open`), cerrar ventana a la bandeja al convertir (`close_on_convert`) y hacer bloques de código legibles al leer en voz alta (`read_code_aloud`).
+   - Switches estilo iOS en el popover del engrane (`#preferencesPopover`) para apertura automática al convertir (`auto_open`), cerrar ventana a la bandeja al convertir (`close_on_convert`), hacer bloques de código legibles al leer en voz alta (`read_code_aloud`) y sección **Almacenamiento** con medidor de uso en vivo, `auto_cleanup_enabled` (default `false`), `max_library_size_mb` (default `100`), `cleanup_margin_mb` (default `5`) y botón **Limpiar ahora** con vista previa `dry_run`.
 3. **Pestañas Duales de Entrada:**
    - **Pestaña 1 (Pegar Markdown):** Área de texto con scroll suave, contador dinámico en tiempo real de caracteres y palabras, botón directo de pegar desde el portapapeles y botón de limpiar.
    - **Pestaña 2 (Archivo .md):** Zona de arrastrar y soltar (Drag & Drop) con soporte para eventos `dragover` / `drop` y lectura inmediata vía `FileReader`, además de botón para examinar mediante el explorador del sistema.
@@ -474,7 +478,7 @@ El script [install_shortcuts.ps1](file:///c:/General/MarkdownToHTML_App/install_
 
 La aplicación cuenta con dos niveles de validación automatizada:
 
-### 8.1. Suite Integral Exhaustiva (`run_tests.py` - 203 Tests)
+### 8.1. Suite Integral Exhaustiva (`run_tests.py` - 218 Tests)
 
 Para ejecutar la verificación completa de toda la base de código con aislamiento total de disco:
 
@@ -482,7 +486,7 @@ Para ejecutar la verificación completa de toda la base de código con aislamien
 python "c:\General\MarkdownToHTML_App\run_tests.py"
 ```
 
-La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero-Bloatware) y se divide en 7 módulos especializados en `tests/`:
+La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero-Bloatware) y se divide en 8 módulos especializados en `tests/`:
 
 1. **`tests/test_md_engine.py` (119 tests):**
    - Validación exhaustiva de tokens y colores del tema Volcanic Amber & Deep Obsidian.
@@ -494,20 +498,22 @@ La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero
    - Diagramas Mermaid 100% offline y fórmulas matemáticas LaTeX (MathJax 3 SVG offline).
    - Silenciado de cromo de interfaz y metadatos para *Leer en voz alta* (`TestReadAloudSilence`: 0 nodos `#text` DOM, `aria-hidden="true"`, escapado seguro de atributos `data-ui-text` y alternancia `read_code_aloud`).
    - Catálogo cronológico (`index.html`), puntero (`latest.html`) y caché inteligente (`.index_cache.json`).
-2. **`tests/test_app_api.py` (44 tests):**
+2. **`tests/test_app_api.py` (49 tests):**
    - Servidor HTTP en loopback real sobre puerto efímero.
    - Servicio de SPA modular (`/`, `/styles.css`, `/app.js`) y recursos `/assets/`.
-   - Despacho declarativo con `HttpRouter` y modelos `@dataclass` (`ParsedDocument`, `ConversionResult`, `WindowGeometry`).
-   - Endpoints REST (`/api/config`, `/api/heartbeat`, `/api/shutdown`, `/api/convert`, `/api/delete-document`, `/api/clipboard`, `/api/open-app`, `/api/quit-app`, `/api/logs`).
-3. **`tests/test_tray_manager.py` (7 tests):**
+   - Despacho declarativo con `HttpRouter` y modelos `@dataclass` (`ParsedDocument`, `ConversionResult`, `WindowGeometry`, `LibraryStats`, `CleanupSummary`).
+   - Endpoints REST (`/api/config`, `/api/library-stats`, `/api/cleanup-library`, `/api/heartbeat`, `/api/shutdown`, `/api/convert`, `/api/delete-document`, `/api/clipboard`, `/api/open-app`, `/api/quit-app`, `/api/logs`).
+3. **`tests/test_retention_service.py` (9 tests):**
+   - Normalización de límites, escaneo por metadatos sin lectura de contenido, histéresis (`max - margin`), protección de `index.html`/`latest.html`/documento recién convertido, `dry_run`, sincronización de caché/historial/catálogo y tolerancia a archivos bloqueados.
+4. **`tests/test_tray_manager.py` (7 tests):**
    - Estructuras ctypes Win32 de 64 bits (`NOTIFYICONDATAW`), ciclo de vida del hilo, despacho asíncrono de callbacks y globo informativo.
-4. **`tests/test_window_geometry.py` (9 tests):**
+5. **`tests/test_window_geometry.py` (9 tests):**
    - Dimensionamiento responsivo para monitores grandes ($\ge 1600\text{px}$) y laptops ($< 1600\text{px}$).
-5. **`tests/test_config_and_history.py` (9 tests):**
-   - Persistencia en `config.json`, recuperación ante corrupción, límite de 10 ítems y purga automática de archivos fantasma.
-6. **`tests/test_installer_and_distribution.py` (9 tests):**
+6. **`tests/test_config_and_history.py` (10 tests):**
+   - Persistencia en `config.json`, recuperación ante corrupción, saneamiento de retención, límite de 10 ítems y purga automática de archivos fantasma.
+7. **`tests/test_installer_and_distribution.py` (9 tests):**
    - Integridad de paquetes esenciales (`md2html/`, `ui/`, scripts raíz), `instalar.bat`, `desinstalar.bat` y `install_shortcuts.ps1`.
-7. **`tests/test_security.py` (6 tests):**
+8. **`tests/test_security.py` (6 tests):**
    - Prevención de Path Traversal en `/assets/`, inmunidad de `index.html`/`latest.html` y sanitización XSS en bloques resaltados y código inline.
 
 ### 8.2. Suite de Verificación Rápida de Humo (`verify_app.py` - 10 Checks)
