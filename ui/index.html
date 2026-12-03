@@ -48,6 +48,33 @@
               <input type="checkbox" id="readCodeAloudToggle" class="switch-input" onchange="toggleReadCodeAloud()">
             </label>
           </div>
+
+          <div class="prefs-section-divider"></div>
+          <div class="prefs-popover-title prefs-subtitle-row">
+            <span>Almacenamiento</span>
+            <span class="storage-usage-badge" id="libraryUsageBadge" title="Espacio usado por documentos HTML en la carpeta de salida">—</span>
+          </div>
+          <div class="switches-group">
+            <label class="switch-label" title="Al convertir, si la biblioteca supera el límite máximo, elimina los HTML más antiguos hasta bajar el margen configurado">
+              <span>Limpieza automática</span>
+              <input type="checkbox" id="autoCleanupToggle" class="switch-input" onchange="toggleAutoCleanup()">
+            </label>
+            <div class="storage-inputs-grid">
+              <label class="storage-field" title="Tamaño máximo permitido para los documentos HTML en la carpeta (MB)">
+                <span>Límite (MB)</span>
+                <input type="number" id="maxSizeMbInput" class="num-input-compact" min="1" max="102400" step="1" value="100" oninput="updateStorageHint()" onchange="saveRetentionSettings()">
+              </label>
+              <label class="storage-field" title="Al superar el límite, libera los más antiguos hasta quedar esta cantidad de MB por debajo">
+                <span>Margen (MB)</span>
+                <input type="number" id="cleanupMarginMbInput" class="num-input-compact" min="0" max="10240" step="1" value="5" oninput="updateStorageHint()" onchange="saveRetentionSettings()">
+              </label>
+            </div>
+            <div class="storage-hint" id="storageTargetHint">Al pasar de 100 MB, baja a ≤ 95 MB</div>
+            <button type="button" class="btn-cleanup-now" id="cleanupNowBtn" onclick="runManualCleanup()">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              <span>Limpiar ahora</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

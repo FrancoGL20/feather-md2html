@@ -12,6 +12,11 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from md2html.adapters.storage.index_cache import extract_title_from_html
+from md2html.core.services.retention_service import (
+    DEFAULT_CLEANUP_MARGIN_MB,
+    DEFAULT_MAX_LIBRARY_SIZE_MB,
+    normalize_retention_settings,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_CONFIG_FILE = PROJECT_ROOT / "config.json"
@@ -48,6 +53,9 @@ class JsonConfigRepository:
             "system_tray_enabled": True,
             "close_to_tray": True,
             "first_tray_notification_shown": False,
+            "auto_cleanup_enabled": False,
+            "max_library_size_mb": DEFAULT_MAX_LIBRARY_SIZE_MB,
+            "cleanup_margin_mb": DEFAULT_CLEANUP_MARGIN_MB,
             "recent_conversions": [],
         }
 
@@ -66,6 +74,14 @@ class JsonConfigRepository:
                     config.update(loaded)
             except Exception as e:
                 print(f"Aviso: Error leyendo config.json, usando valores predeterminados: {e}")
+
+        config["auto_cleanup_enabled"] = bool(config.get("auto_cleanup_enabled", False))
+        safe_max_mb, safe_margin_mb = normalize_retention_settings(
+            config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
+            config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
+        )
+        config["max_library_size_mb"] = safe_max_mb
+        config["cleanup_margin_mb"] = safe_margin_mb
 
         root_path = Path(config.get("root_dir") or default_root)
         try:

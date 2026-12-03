@@ -24,6 +24,13 @@ from md2html.core.services.catalog_service import (
     generate_index_html,
 )
 from md2html.core.services.conversion_service import convert_and_update_library
+from md2html.core.services.retention_service import (
+    DEFAULT_CLEANUP_MARGIN_MB,
+    DEFAULT_MAX_LIBRARY_SIZE_MB,
+    execute_retention_cleanup,
+    get_library_stats,
+    normalize_retention_settings,
+)
 
 router = HttpRouter()
 
@@ -169,6 +176,15 @@ def _handle_get_config(req: AppRequestHandler, _payload: Dict[str, Any]) -> None
     req.send_json(config)
 
 
+@router.get("/api/library-stats")
+def _handle_get_library_stats(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
+    rt = req._rt
+    config = rt.get_or_create_config()
+    root_dir = Path(config.get("root_dir", str(rt.DEFAULT_ROOT_DIR)))
+    stats = get_library_stats(root_dir)
+    req.send_json(stats.to_dict())
+
+
 @router.get("/api/logs")
 def _handle_get_logs(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
     log_file = req._rt.APP_DIR / "debug_log.txt"
@@ -312,8 +328,56 @@ def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None
         config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
     if "close_to_tray" in payload:
         config["close_to_tray"] = bool(payload["close_to_tray"])
+    if "auto_cleanup_enabled" in payload:
+        config["auto_cleanup_enabled"] = bool(payload["auto_cleanup_enabled"])
+    if "max_library_size_mb" in payload or "cleanup_margin_mb" in payload:
+        safe_max_mb, safe_margin_mb = normalize_retention_settings(
+            payload.get(
+                "max_library_size_mb",
+                config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
+            ),
+            payload.get(
+                "cleanup_margin_mb",
+                config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
+            ),
+        )
+        config["max_library_size_mb"] = safe_max_mb
+        config["cleanup_margin_mb"] = safe_margin_mb
     rt.save_config(config)
     req.send_json(config)
+
+
+@router.post("/api/cleanup-library")
+def _handle_post_cleanup_library(req: AppRequestHandler, payload: Dict[str, Any]) -> None:
+    rt = req._rt
+    config = rt.get_or_create_config()
+    root_dir = Path(config.get("root_dir", str(rt.DEFAULT_ROOT_DIR)))
+    dry_run = bool(payload.get("dry_run", False))
+    max_mb = payload.get(
+        "max_library_size_mb", config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB)
+    )
+    margin_mb = payload.get(
+        "cleanup_margin_mb", config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB)
+    )
+
+    summary = execute_retention_cleanup(
+        root_dir=root_dir,
+        max_size_mb=max_mb,
+        margin_mb=margin_mb,
+        dry_run=dry_run,
+        config=config,
+        save_config_fn=rt.save_config,
+        regenerate_catalog=True,
+        log_fn=log_debug,
+    )
+    if not dry_run and summary.deleted_count > 0:
+        log_debug(
+            f"POST /api/cleanup-library: eliminados {summary.deleted_count} documentos antiguos "
+            f"({summary.freed_mb:.2f} MB liberados, restante={summary.remaining_mb:.2f} MB)"
+        )
+    response_data = summary.to_dict()
+    response_data["recent_conversions"] = config.get("recent_conversions", [])
+    req.send_json(response_data)
 
 
 @router.post("/api/browse-folder")
@@ -385,6 +449,26 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             read_code_aloud=read_code_aloud,
         )
         rt.add_recent_conversion(res)
+
+        if config.get("auto_cleanup_enabled", False):
+            updated_cfg = rt.get_or_create_config()
+            cleanup = execute_retention_cleanup(
+                root_dir=Path(res["root_dir"]),
+                max_size_mb=updated_cfg.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
+                margin_mb=updated_cfg.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
+                protected_filenames={res["filename"]},
+                dry_run=False,
+                config=updated_cfg,
+                save_config_fn=rt.save_config,
+                regenerate_catalog=True,
+                log_fn=log_debug,
+            )
+            res["cleanup"] = cleanup.to_dict()
+            if cleanup.deleted_count > 0:
+                log_debug(
+                    f"Retención automática: eliminados {cleanup.deleted_count} documentos antiguos "
+                    f"({cleanup.freed_mb:.2f} MB liberados, restante={cleanup.remaining_mb:.2f} MB)"
+                )
 
         elapsed_ms = (time.time() - t0) * 1000
         log_debug(

@@ -1,4 +1,13 @@
-let currentConfig = { root_dir: '', auto_open: true, close_on_convert: false, read_code_aloud: false };
+let currentConfig = {
+  root_dir: '',
+  auto_open: true,
+  close_on_convert: false,
+  read_code_aloud: false,
+  auto_cleanup_enabled: false,
+  max_library_size_mb: 100,
+  cleanup_margin_mb: 5
+};
+let currentLibraryStats = { doc_count: 0, total_bytes: 0, total_mb: 0, total_size_label: '0 KB' };
 let activeTab = 'text';
 let selectedFilePath = '';
 let lastGeneratedResult = null;
@@ -67,10 +76,66 @@ async function loadConfig() {
     if (readCodeToggle) {
       readCodeToggle.checked = !!data.read_code_aloud;
     }
+    const autoCleanupToggle = document.getElementById('autoCleanupToggle');
+    if (autoCleanupToggle) {
+      autoCleanupToggle.checked = !!data.auto_cleanup_enabled;
+    }
+    const maxSizeInput = document.getElementById('maxSizeMbInput');
+    if (maxSizeInput && document.activeElement !== maxSizeInput) {
+      maxSizeInput.value = data.max_library_size_mb ?? 100;
+    }
+    const marginInput = document.getElementById('cleanupMarginMbInput');
+    if (marginInput && document.activeElement !== marginInput) {
+      marginInput.value = data.cleanup_margin_mb ?? 5;
+    }
+    updateStorageHint();
     renderRecentList(data.recent_conversions || []);
+    loadLibraryStats();
   } catch (err) {
     console.error('Error cargando configuración:', err);
   }
+}
+
+async function loadLibraryStats() {
+  try {
+    const res = await fetchWithRetry('/api/library-stats');
+    if (!res.ok) return;
+    currentLibraryStats = await res.json();
+    renderLibraryStats();
+  } catch (err) {
+    console.warn('No se pudieron cargar estadísticas de biblioteca:', err);
+  }
+}
+
+function renderLibraryStats() {
+  const badge = document.getElementById('libraryUsageBadge');
+  if (!badge) return;
+  const label = currentLibraryStats.total_size_label || '0 KB';
+  const count = currentLibraryStats.doc_count ?? 0;
+  badge.textContent = `${label} · ${count}`;
+  const maxMb = Number(currentConfig.max_library_size_mb || 100);
+  const maxBytes = maxMb * 1024 * 1024;
+  const isOver = (currentLibraryStats.total_bytes || 0) > maxBytes;
+  badge.classList.toggle('over-limit', isOver);
+  badge.title = isOver
+    ? `Supera el límite de ${maxMb} MB (${count} documentos HTML)`
+    : `${count} documentos HTML en la carpeta de salida`;
+}
+
+function updateStorageHint() {
+  const maxEl = document.getElementById('maxSizeMbInput');
+  const marginEl = document.getElementById('cleanupMarginMbInput');
+  const hintEl = document.getElementById('storageTargetHint');
+  if (!maxEl || !marginEl || !hintEl) return;
+
+  const rawMax = parseInt(maxEl.value, 10);
+  const safeMax = Number.isFinite(rawMax) ? Math.max(1, Math.min(102400, rawMax)) : 100;
+  const rawMargin = parseInt(marginEl.value, 10);
+  const safeMargin = Number.isFinite(rawMargin)
+    ? Math.max(0, Math.min(rawMargin, Math.max(0, safeMax - 1)))
+    : Math.min(5, Math.max(0, safeMax - 1));
+  const targetMb = Math.max(1, safeMax - safeMargin);
+  hintEl.textContent = `Al pasar de ${safeMax} MB, baja a ≤ ${targetMb} MB`;
 }
 
 function formatRecentTimestamp(ts) {
@@ -158,6 +223,7 @@ async function deleteRecentDoc(filename, filePath, docTitle) {
       showToast('Documento eliminado correctamente');
       currentConfig.recent_conversions = data.recent_conversions || [];
       renderRecentList(currentConfig.recent_conversions);
+      loadLibraryStats();
       if (lastGeneratedResult && (lastGeneratedResult.filename === filename || lastGeneratedResult.file_path === filePath)) {
         document.getElementById('resultCard').style.display = 'none';
         lastGeneratedResult = null;
@@ -265,6 +331,111 @@ async function toggleReadCodeAloud() {
     body: JSON.stringify({ read_code_aloud: isChecked })
   });
   showToast(isChecked ? 'Hacer código legible al leer: ACTIVADO' : 'Hacer código legible al leer: DESACTIVADO');
+}
+
+async function toggleAutoCleanup() {
+  const isChecked = document.getElementById('autoCleanupToggle').checked;
+  currentConfig.auto_cleanup_enabled = isChecked;
+  const res = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ auto_cleanup_enabled: isChecked })
+  });
+  if (res.ok) {
+    const updated = await res.json();
+    currentConfig = updated;
+  }
+  showToast(isChecked ? 'Limpieza automática: ACTIVADA' : 'Limpieza automática: DESACTIVADA');
+}
+
+async function saveRetentionSettings() {
+  const maxEl = document.getElementById('maxSizeMbInput');
+  const marginEl = document.getElementById('cleanupMarginMbInput');
+  if (!maxEl || !marginEl) return;
+
+  const maxVal = parseInt(maxEl.value, 10);
+  const marginVal = parseInt(marginEl.value, 10);
+  const payload = {
+    max_library_size_mb: Number.isFinite(maxVal) ? maxVal : (currentConfig.max_library_size_mb ?? 100),
+    cleanup_margin_mb: Number.isFinite(marginVal) ? marginVal : (currentConfig.cleanup_margin_mb ?? 5)
+  };
+
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      currentConfig = updated;
+      maxEl.value = updated.max_library_size_mb;
+      marginEl.value = updated.cleanup_margin_mb;
+      updateStorageHint();
+      renderLibraryStats();
+      showToast(`Límite guardado: ${updated.max_library_size_mb} MB (margen ${updated.cleanup_margin_mb} MB)`);
+    }
+  } catch (err) {
+    console.error('Error guardando límites de almacenamiento:', err);
+    showToast('No se pudo guardar el límite de almacenamiento');
+  }
+}
+
+async function runManualCleanup() {
+  const maxEl = document.getElementById('maxSizeMbInput');
+  const marginEl = document.getElementById('cleanupMarginMbInput');
+  const maxVal = maxEl ? parseInt(maxEl.value, 10) : currentConfig.max_library_size_mb;
+  const marginVal = marginEl ? parseInt(marginEl.value, 10) : currentConfig.cleanup_margin_mb;
+
+  try {
+    const previewRes = await fetch('/api/cleanup-library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        dry_run: true,
+        max_library_size_mb: Number.isFinite(maxVal) ? maxVal : currentConfig.max_library_size_mb,
+        cleanup_margin_mb: Number.isFinite(marginVal) ? marginVal : currentConfig.cleanup_margin_mb
+      })
+    });
+    const preview = await previewRes.json();
+    if (!previewRes.ok) {
+      showToast('Error: ' + (preview.error || 'No se pudo analizar la carpeta'));
+      return;
+    }
+
+    if (!preview.deleted_count) {
+      const msg = preview.exceeded
+        ? 'No hay archivos elegibles para eliminar.'
+        : `La biblioteca (${preview.remaining_mb} MB) ya está dentro del límite.`;
+      showToast(msg);
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Se eliminarán permanentemente ${preview.deleted_count} documentos HTML más antiguos (${preview.freed_mb} MB) para dejar la biblioteca en ${preview.remaining_mb} MB.\n\n¿Deseas continuar?`
+    );
+    if (!confirmed) return;
+
+    const execRes = await fetch('/api/cleanup-library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        dry_run: false,
+        max_library_size_mb: Number.isFinite(maxVal) ? maxVal : currentConfig.max_library_size_mb,
+        cleanup_margin_mb: Number.isFinite(marginVal) ? marginVal : currentConfig.cleanup_margin_mb
+      })
+    });
+    const result = await execRes.json();
+    if (execRes.ok) {
+      showToast(`Limpieza completada: ${result.deleted_count} docs (${result.freed_mb} MB liberados)`);
+      loadConfig();
+    } else {
+      showToast('Error ejecutando limpieza');
+    }
+  } catch (err) {
+    console.error('Error ejecutando limpieza manual:', err);
+    showToast('Error de comunicación al limpiar biblioteca');
+  }
 }
 
 async function closeAppWindow() {
@@ -471,7 +642,11 @@ async function performConversion() {
       document.getElementById('resultDocTitle').textContent = data.title;
       document.getElementById('resultPath').textContent = data.file_path;
       document.getElementById('resultCard').style.display = 'flex';
-      showToast('¡HTML generado exitosamente!');
+      if (data.cleanup && data.cleanup.deleted_count > 0) {
+        showToast(`¡HTML generado! Limpieza: -${data.cleanup.deleted_count} antiguos (${data.cleanup.freed_mb} MB liberados)`);
+      } else {
+        showToast('¡HTML generado exitosamente!');
+      }
       const closeToggle = document.getElementById('closeOnConvertToggle');
       if (closeToggle && closeToggle.checked) {
         setTimeout(closeAppWindow, 250);

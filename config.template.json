@@ -6,5 +6,8 @@
   "system_tray_enabled": true,
   "close_to_tray": true,
   "first_tray_notification_shown": false,
+  "auto_cleanup_enabled": false,
+  "max_library_size_mb": 100,
+  "cleanup_margin_mb": 5,
   "recent_conversions": []
 }

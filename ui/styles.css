@@ -146,7 +146,9 @@ body {
   position: absolute;
   top: 34px;
   right: 0;
-  width: 264px;
+  width: 296px;
+  max-height: calc(100vh - 56px);
+  overflow-y: auto;
   background: var(--card-alt);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -171,6 +173,102 @@ body {
   color: var(--text-faint);
   border-bottom: 1px solid var(--border);
   padding-bottom: 6px;
+}
+
+.prefs-section-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+.prefs-subtitle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.storage-usage-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-usage-badge.over-limit {
+  color: var(--danger);
+  background: var(--danger-surface);
+  border-color: rgba(201, 104, 104, 0.3);
+}
+
+.storage-inputs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.storage-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.num-input-compact {
+  width: 100%;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: var(--text);
+  padding: 4px 7px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+
+.num-input-compact:focus {
+  border-color: var(--border-focus);
+}
+
+.storage-hint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-faint);
+  line-height: 1.35;
+}
+
+.btn-cleanup-now {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  color: var(--text-body);
+  padding: 5px 9px;
+  border-radius: 5px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+
+.btn-cleanup-now:hover {
+  background: var(--danger-surface);
+  border-color: rgba(201, 104, 104, 0.32);
+  color: var(--danger);
 }
 
 .switches-group {
