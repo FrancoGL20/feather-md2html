@@ -65,7 +65,8 @@ La mayoria de herramientas contemporaneas para previsualizar y convertir Markdow
 - **Soporte Drag and Drop:** Arrastre de archivos `.md`, `.markdown` o `.txt` directamente sobre la interfaz o seleccion mediante el explorador nativo de Windows.
 - **Acceso Directo al Portapapeles (Zero-Prompts):** Lectura instantanea de memoria via API Win32 a traves del backend, evitando los dialogos invasivos de solicitud de permisos del navegador.
 - **Diagramas Mermaid y Formulas Matematicas LaTeX 100% Offline:** Deteccion automatica de bloques ```` ```mermaid ```` y expresiones matematicas LaTeX (`$$...$$`, `$...$`, `\[...\]`, `\(...\)`) con renderizado vectorial SVG autonomo sin requerir internet.
-- **Biblioteca Dinamica con Indice Cronologico (`index.html`):** Organizacion automatica de documentos desde el mas nuevo hasta el mas viejo, con buscador reactivo integrado en el cliente.
+- **Biblioteca Dinamica con Indice Cronologico (`index.html`):** Organizacion automatica de documentos desde el mas nuevo hasta el mas viejo, con peso total visible y buscador reactivo integrado en el cliente.
+- **Retencion Automatica de Espacio (Cuota con Histeresis):** Configuracion opcional en Preferencias para limitar el tamano maximo en MB de la carpeta de salida (ej. `100 MB`) y un margen de liberacion (ej. `5 MB`), purgando automaticamente los HTML mas antiguos al convertir (protegiendo siempre `index.html`, `latest.html` y el documento recien generado) mas boton manual **Limpiar ahora** con vista previa.
 - **Puntero al Documento Mas Reciente (`latest.html`):** Redireccion automatica y enlace permanente para abrir de inmediato la ultima conversion generada.
 - **Navegacion Cruzada Superior:** Todos los documentos generados integran una barra flotante para saltar al indice de documentos, al documento mas reciente o alternar entre tema oscuro y claro.
 - **Resaltado de Sintaxis Lexico Zero-Bloatware:** Motor nativo en Python (`syntax_highlighter.py`) sin dependencias externas con soporte por tokens (keywords, pasos, strings, interpolaciones, comentarios, tipos, anotaciones/tags, atributos, numeros) para **Gherkin** (EN/ES), **Groovy** (`gradle`, `jenkinsfile`, `katalon`), **Python**, **JavaScript/TypeScript**, **Java**, **Kotlin**, **C#**, **Go**, **Rust**, **C/C++**, **PHP**, **Ruby**, **PowerShell**, **Bash/Shell**, **Batch**, **SQL**, **JSON**, **YAML**, **TOML**, **INI/Properties**, **HTML/XML**, **CSS/SCSS**, **Dockerfile**, **HTTP**, **GraphQL**, **Markdown** y **Diff**, junto con sus alias.
@@ -292,7 +293,7 @@ MarkdownToHTML_App/
 │   │   ├── models.py          # @dataclass: ParsedDocument, ConversionResult, WindowGeometry
 │   │   ├── ports.py           # Contratos de puertos desacoplados
 │   │   ├── compiler/          # Analizadores Markdown, AST de listas, inline, syntax lexer, titulos y LaTeX
-│   │   └── services/          # Servicios de conversion, catalogo y ciclo de vida (watchdog)
+│   │   └── services/          # Servicios de conversion, catalogo, retencion por tamano y ciclo de vida (watchdog)
 │   ├── adapters/              # Adaptadores de infraestructura
 │   │   ├── http/              # HttpRouter declarativo y AppRequestHandler
 │   │   ├── storage/           # Repositorio config.json, cache .index_cache.json y logger
@@ -304,14 +305,15 @@ MarkdownToHTML_App/
 │   ├── styles.css             # Tokens y estilos CSS3
 │   └── app.js                 # Logica cliente, atajos y Web Worker de latidos
 │
-├── tests/                     # Suite modular de pruebas con unittest nativo (187 tests)
+├── tests/                     # Suite modular de pruebas con unittest nativo (218 tests)
 │   ├── __init__.py
 │   ├── test_helpers.py
-│   ├── test_md_engine.py      # 104 tests: AST, llamadas, tablas, kbd, listas, code wrap, syntax lexer, mermaid, latex, cache
-│   ├── test_app_api.py        # 43 tests: Endpoints REST, router, modelos, UI modular, tray, portapapeles
+│   ├── test_md_engine.py      # 119 tests: AST, llamadas, tablas, kbd, listas, code wrap, syntax lexer, mermaid, latex, cache
+│   ├── test_app_api.py        # 49 tests: Endpoints REST, router, modelos, UI modular, tray, portapapeles y retencion
+│   ├── test_retention_service.py # 9 tests: Retencion por tamano con histeresis, protecciones y limpieza
 │   ├── test_tray_manager.py   # 7 tests: Estructuras Win32, ciclo de vida del hilo, menus y globo
 │   ├── test_window_geometry.py# 9 tests: Dimensionamiento responsivo de ventana
-│   ├── test_config_and_history.py # 9 tests: Persistencia, limites y purga de fantasmas
+│   ├── test_config_and_history.py # 10 tests: Persistencia, limites, retencion y purga de fantasmas
 │   ├── test_installer_and_distribution.py # 9 tests: Integridad de instalador y accesos directos
 │   └── test_security.py       # 6 tests: Defensa contra Path Traversal, proteccion y XSS
 │
@@ -329,7 +331,7 @@ MarkdownToHTML_App/
 ├── install_shortcuts.ps1      # Generador y eliminador de accesos directos de Windows
 ├── launch.vbs                 # Lanzador silencioso en VBScript (sin consola negra)
 ├── run.bat                    # Lanzador rapido por lotes
-├── run_tests.py               # Ejecutor maestro de la suite integral de pruebas (187 tests)
+├── run_tests.py               # Ejecutor maestro de la suite integral de pruebas (218 tests)
 ├── verify_app.py              # Suite rapida de verificacion de humo (10 checks)
 ├── README.md                  # Manual tecnico y documentacion del proyecto
 └── GIT_FLOW.md                # Estandar formal de ramas Git Flow y ciclo de ingenieria
@@ -339,10 +341,10 @@ MarkdownToHTML_App/
 
 ## Pruebas Automatizadas y Calidad de Codigo
 
-El proyecto cuenta con una suite integral de **187 pruebas automatizadas** que validan la funcionalidad del compilador, la arquitectura hexagonal, la API REST, la seguridad, la persistencia, la bandeja del sistema, la geometria de pantalla y la distribucion del instalador:
+El proyecto cuenta con una suite integral de **218 pruebas automatizadas** que validan la funcionalidad del compilador, la arquitectura hexagonal, la API REST, la seguridad, la persistencia, la retencion por tamano, la bandeja del sistema, la geometria de pantalla y la distribucion del instalador:
 
 ```powershell
-# Ejecutar suite integral completa (187 tests con metricas detalladas):
+# Ejecutar suite integral completa (218 tests con metricas detalladas):
 python run_tests.py
 
 # O ejecutar verificacion rapida de humo (10 checks):

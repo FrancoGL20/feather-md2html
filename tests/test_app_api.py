@@ -114,6 +114,11 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn("settingsBtn", body_text)
         self.assertIn("preferencesPopover", body_text)
         self.assertIn("readCodeAloudToggle", body_text)
+        self.assertIn("autoCleanupToggle", body_text)
+        self.assertIn("maxSizeMbInput", body_text)
+        self.assertIn("cleanupMarginMbInput", body_text)
+        self.assertIn("cleanupNowBtn", body_text)
+        self.assertIn("libraryUsageBadge", body_text)
 
     def test_get_assets_serves_existing_icon(self):
         status, headers, body = self._http_get("/assets/app_icon.png")
@@ -554,6 +559,117 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn("toggleReadCodeAloud", js_text)
         self.assertIn("read_code_aloud", js_text)
         self.assertIn("dismissResultCard", js_text)
+        self.assertIn("runManualCleanup", js_text)
+        self.assertIn("/api/library-stats", js_text)
+        self.assertIn("/api/cleanup-library", js_text)
+
+    def test_get_library_stats_endpoint(self):
+        bytes_per_mb = 1024 * 1024
+        (self.test_root / "index.html").write_text("x" * (2 * bytes_per_mb), encoding="utf-8")
+        (self.test_root / "latest.html").write_text("x" * 1024, encoding="utf-8")
+        (self.test_root / "doc_a.html").write_text("x" * bytes_per_mb, encoding="utf-8")
+        (self.test_root / "doc_b.html").write_text("x" * (512 * 1024), encoding="utf-8")
+
+        status, _, body = self._http_get("/api/library-stats")
+        self.assertEqual(status, 200)
+        stats = json.loads(body.decode("utf-8"))
+        self.assertEqual(stats["doc_count"], 2)
+        self.assertEqual(stats["total_bytes"], bytes_per_mb + 512 * 1024)
+        self.assertEqual(stats["total_mb"], 1.5)
+        self.assertEqual(stats["total_size_label"], "1.5 MB")
+
+    def test_post_config_updates_and_normalizes_retention_settings(self):
+        status, _, data = self._http_post_json("/api/config", {
+            "auto_cleanup_enabled": True,
+            "max_library_size_mb": 20,
+            "cleanup_margin_mb": 50,
+        })
+        self.assertEqual(status, 200)
+        self.assertTrue(data["auto_cleanup_enabled"])
+        self.assertEqual(data["max_library_size_mb"], 20)
+        # Margin >= max must be clamped to max - 1
+        self.assertEqual(data["cleanup_margin_mb"], 19)
+
+    def test_post_cleanup_library_dry_run_and_execute(self):
+        bytes_per_mb = 1024 * 1024
+        base_t = time.time() - 500
+        for idx, name in enumerate(["old_1.html", "old_2.html", "new_3.html"]):
+            fp = self.test_root / name
+            fp.write_bytes(b"a" * (2 * bytes_per_mb))
+            os.utime(fp, (base_t + idx * 10, base_t + idx * 10))
+
+        self._http_post_json("/api/config", {
+            "max_library_size_mb": 4,
+            "cleanup_margin_mb": 1,
+        })
+
+        # Total = 6 MB, Max = 4 MB, Target = 3 MB -> dry run removes old_1 & old_2 (4 MB)
+        status_dry, _, dry = self._http_post_json("/api/cleanup-library", {"dry_run": True})
+        self.assertEqual(status_dry, 200)
+        self.assertTrue(dry["dry_run"])
+        self.assertEqual(dry["deleted_count"], 2)
+        self.assertEqual(dry["deleted_filenames"], ["old_1.html", "old_2.html"])
+        self.assertTrue((self.test_root / "old_1.html").exists())
+
+        status_exec, _, executed = self._http_post_json("/api/cleanup-library", {"dry_run": False})
+        self.assertEqual(status_exec, 200)
+        self.assertFalse(executed["dry_run"])
+        self.assertEqual(executed["deleted_count"], 2)
+        self.assertEqual(executed["remaining_count"], 1)
+        self.assertFalse((self.test_root / "old_1.html").exists())
+        self.assertFalse((self.test_root / "old_2.html").exists())
+        self.assertTrue((self.test_root / "new_3.html").exists())
+
+    def test_post_convert_auto_cleanup_prunes_oldest_and_protects_new_doc(self):
+        bytes_per_mb = 1024 * 1024
+        base_t = time.time() - 500
+        old1 = self.test_root / "legacy_1.html"
+        old1.write_bytes(b"x" * (2 * bytes_per_mb))
+        os.utime(old1, (base_t + 10, base_t + 10))
+
+        old2 = self.test_root / "legacy_2.html"
+        old2.write_bytes(b"x" * (2 * bytes_per_mb))
+        os.utime(old2, (base_t + 20, base_t + 20))
+
+        self._http_post_json("/api/config", {
+            "auto_cleanup_enabled": True,
+            "max_library_size_mb": 3,
+            "cleanup_margin_mb": 1,
+        })
+
+        # Convert a new document (~50 KB, total > 4 MB > 3 MB) -> should prune legacy_1 (2 MB) leaving ~2.05 MB
+        # Wait: target is 2 MB, remaining after legacy_1 is ~2.05 MB (> 2 MB) -> also prunes legacy_2, leaving only new doc!
+        status, _, data = self._http_post_json("/api/convert", {
+            "text": "# Nuevo Reporte Protegido\nContenido importante.",
+            "custom_title": "Nuevo Reporte Protegido",
+            "auto_open": False,
+        })
+        self.assertEqual(status, 200)
+        self.assertTrue(data["success"])
+        self.assertIn("cleanup", data)
+        self.assertEqual(data["cleanup"]["deleted_count"], 2)
+        self.assertFalse(old1.exists())
+        self.assertFalse(old2.exists())
+        self.assertTrue(Path(data["file_path"]).exists())
+
+    def test_post_convert_does_not_cleanup_when_disabled(self):
+        bytes_per_mb = 1024 * 1024
+        old1 = self.test_root / "keep_old.html"
+        old1.write_bytes(b"x" * (2 * bytes_per_mb))
+
+        self._http_post_json("/api/config", {
+            "auto_cleanup_enabled": False,
+            "max_library_size_mb": 1,
+            "cleanup_margin_mb": 0,
+        })
+
+        status, _, data = self._http_post_json("/api/convert", {
+            "text": "# Documento Con Auto Cleanup Apagado\nTexto.",
+            "auto_open": False,
+        })
+        self.assertEqual(status, 200)
+        self.assertNotIn("cleanup", data)
+        self.assertTrue(old1.exists())
 
     def test_http_router_declarative_dispatch(self):
         from md2html.adapters.http.router import HttpRouter
