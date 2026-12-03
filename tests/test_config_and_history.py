@@ -32,7 +32,26 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
         self.assertTrue(config["auto_open"])
         self.assertFalse(config.get("close_on_convert", True))
         self.assertFalse(config.get("read_code_aloud", True))
+        self.assertFalse(config.get("auto_cleanup_enabled", True))
+        self.assertEqual(config.get("max_library_size_mb"), 100)
+        self.assertEqual(config.get("cleanup_margin_mb"), 5)
         self.assertEqual(config["recent_conversions"], [])
+
+    def test_retention_config_sanitizes_invalid_values(self):
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "auto_cleanup_enabled": 1,
+                "max_library_size_mb": -25,
+                "cleanup_margin_mb": 999,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        config = app.get_or_create_config()
+        self.assertTrue(config["auto_cleanup_enabled"])
+        self.assertEqual(config["max_library_size_mb"], 1)
+        self.assertEqual(config["cleanup_margin_mb"], 0)
 
     def test_corrupted_config_recovery(self):
         # Write corrupted JSON
