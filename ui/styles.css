@@ -240,6 +240,25 @@ body {
   border-color: var(--border-focus);
 }
 
+.select-compact {
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: var(--text);
+  padding: 3px 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  outline: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 120ms ease;
+}
+
+.select-compact:hover,
+.select-compact:focus {
+  border-color: var(--border-focus);
+}
+
 .storage-hint {
   font-family: var(--font-mono);
   font-size: 10px;

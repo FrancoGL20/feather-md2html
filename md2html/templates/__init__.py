@@ -11,6 +11,8 @@ from md2html.templates.icons import (
     ICON_DOC,
     ICON_FOLDER,
     ICON_SEARCH,
+    ICON_TOC,
+    ICON_TOC_HIDE,
 )
 from md2html.templates.loader import (
     get_catalog_styles,
@@ -33,6 +35,8 @@ __all__ = [
     "ICON_DOC",
     "ICON_FOLDER",
     "ICON_SEARCH",
+    "ICON_TOC",
+    "ICON_TOC_HIDE",
     "get_catalog_styles",
     "get_catalog_template",
     "get_common_styles",

@@ -114,6 +114,7 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn("settingsBtn", body_text)
         self.assertIn("preferencesPopover", body_text)
         self.assertIn("readCodeAloudToggle", body_text)
+        self.assertIn("tocMaxLevelSelect", body_text)
         self.assertIn("autoCleanupToggle", body_text)
         self.assertIn("maxSizeMbInput", body_text)
         self.assertIn("cleanupMarginMbInput", body_text)
@@ -270,6 +271,52 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         html_readable = Path(data_on["file_path"]).read_text(encoding="utf-8")
         self.assertIn('<pre><code>', html_readable)
         self.assertIn('data-ui-text="Código: Legible"', html_readable)
+
+    def test_post_config_updates_toc_max_level_and_applies_to_conversion(self):
+        md = (
+            "# Título\n"
+            "## Sección 1\n"
+            "### Subsección 1\n"
+            "#### Subtema 1\n"
+            "##### Nivel Cinco\n"
+        )
+        # Por defecto toc_max_level es 4: incluye H4 pero excluye H5
+        status_def, _, data_def = self._http_post_json("/api/convert", {
+            "text": md,
+            "auto_open": False,
+        })
+        self.assertEqual(status_def, 200)
+        html_def = Path(data_def["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-ui-text="Subtema 1"', html_def)
+        self.assertNotIn('data-ui-text="Nivel Cinco"', html_def)
+
+        # Actualizar toc_max_level a 6 vía /api/config
+        status_cfg, _, cfg_data = self._http_post_json("/api/config", {"toc_max_level": 6})
+        self.assertEqual(status_cfg, 200)
+        self.assertEqual(cfg_data.get("toc_max_level"), 6)
+        saved_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertEqual(saved_cfg.get("toc_max_level"), 6)
+
+        status_6, _, data_6 = self._http_post_json("/api/convert", {
+            "text": md,
+            "custom_title": "Nivel Seis",
+            "auto_open": False,
+        })
+        self.assertEqual(status_6, 200)
+        html_6 = Path(data_6["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-ui-text="Nivel Cinco"', html_6)
+
+        # Override por petición con toc_max_level=3
+        status_3, _, data_3 = self._http_post_json("/api/convert", {
+            "text": "## A\n### B\n### C\n#### D\n",
+            "custom_title": "Nivel Tres",
+            "toc_max_level": 3,
+            "auto_open": False,
+        })
+        self.assertEqual(status_3, 200)
+        html_3 = Path(data_3["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-ui-text="B"', html_3)
+        self.assertNotIn('data-ui-text="D"', html_3)
 
     def test_post_adjust_window(self):
         status, _, data = self._http_post_json("/api/adjust-window", {

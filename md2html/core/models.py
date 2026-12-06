@@ -36,6 +36,7 @@ class ParsedDocument(_DictCompatibleMixin):
     title: str
     body: str
     toc: str = ""
+    title_id: str = ""
     badge: str = ""
     subtitle: str = ""
     frontmatter: Dict[str, str] = field(default_factory=dict)

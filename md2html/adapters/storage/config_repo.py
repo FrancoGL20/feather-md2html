@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from md2html.adapters.storage.index_cache import extract_title_from_html
+from md2html.core.compiler.markdown_parser import (
+    DEFAULT_TOC_MAX_LEVEL,
+    normalize_toc_max_level,
+)
 from md2html.core.services.retention_service import (
     DEFAULT_CLEANUP_MARGIN_MB,
     DEFAULT_MAX_LIBRARY_SIZE_MB,
@@ -50,6 +54,7 @@ class JsonConfigRepository:
             "auto_open": True,
             "close_on_convert": False,
             "read_code_aloud": False,
+            "toc_max_level": DEFAULT_TOC_MAX_LEVEL,
             "system_tray_enabled": True,
             "close_to_tray": True,
             "first_tray_notification_shown": False,
@@ -76,6 +81,9 @@ class JsonConfigRepository:
                 print(f"Aviso: Error leyendo config.json, usando valores predeterminados: {e}")
 
         config["auto_cleanup_enabled"] = bool(config.get("auto_cleanup_enabled", False))
+        config["toc_max_level"] = normalize_toc_max_level(
+            config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL)
+        )
         safe_max_mb, safe_margin_mb = normalize_retention_settings(
             config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
             config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
