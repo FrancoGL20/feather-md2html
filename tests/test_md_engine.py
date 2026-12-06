@@ -1840,6 +1840,114 @@ class TestReadAloudSilence(IsolatedEnvironmentTestCase):
         self.assertIn("label.dataset.uiText", mermaid_js)
 
 
+class TestTocHierarchyAndCollapse(IsolatedEnvironmentTestCase):
+    """Pruebas para jerarquía H1–H4 configurable, regla condicional de H1 y ocultado del TOC."""
+
+    def test_default_toc_includes_h2_to_h4_and_omits_single_h1(self):
+        md = (
+            "# Título Principal\n\n"
+            "## Sección Uno\n"
+            "### Subsección 1.1\n"
+            "#### Subtema 1.1.1\n"
+            "##### Nivel Cinco\n"
+        )
+        parsed = md_engine.parse_markdown(md)
+        toc = parsed["toc"]
+
+        self.assertEqual(parsed["title_id"], "")
+        self.assertNotIn("Título Principal", toc)
+        self.assertIn('data-ui-text="Sección Uno"', toc)
+        self.assertIn('<li class="toc-sub"><a href="#subseccion-11"', toc)
+        self.assertIn('<li class="toc-sub toc-sub-2"><a href="#subtema-111"', toc)
+        self.assertNotIn("Nivel Cinco", toc)
+
+    def test_multiple_h1_includes_all_h1_including_header_title_and_sets_anchor(self):
+        md = (
+            "# Capítulo 1\n"
+            "## Introducción\n"
+            "# Capítulo 2\n"
+            "## Desarrollo\n"
+            "### Detalle\n"
+            "#### Subtema\n"
+        )
+        res = md_engine.convert_and_update_library(md, str(self.test_root))
+        html_out = Path(res["file_path"]).read_text(encoding="utf-8")
+
+        self.assertRegex(html_out, r'<h1 id="capitulo-1">Capítulo 1\s*</h1>')
+        self.assertIn('<li><a href="#capitulo-1" class="ui-text" data-ui-text="Capítulo 1"></a></li>', html_out)
+        self.assertIn('<li class="toc-sub"><a href="#introduccion"', html_out)
+        self.assertIn('<li><a href="#capitulo-2" class="ui-text" data-ui-text="Capítulo 2"></a></li>', html_out)
+        self.assertIn('<li class="toc-sub toc-sub-2"><a href="#detalle"', html_out)
+        self.assertIn('<li class="toc-sub toc-sub-3"><a href="#subtema"', html_out)
+
+    def test_custom_title_preserves_single_body_h1_in_toc(self):
+        md = "# Bloque Único\n## Detalle A\n### Detalle B\n"
+        parsed = md_engine.parse_markdown(md, custom_title="Reporte Custom")
+        self.assertEqual(parsed["title"], "Reporte Custom")
+        self.assertEqual(parsed["title_id"], "")
+        self.assertIn('<li><a href="#bloque-unico" class="ui-text" data-ui-text="Bloque Único"></a></li>', parsed["toc"])
+        self.assertIn('<li class="toc-sub"><a href="#detalle-a"', parsed["toc"])
+        self.assertIn('<li class="toc-sub toc-sub-2"><a href="#detalle-b"', parsed["toc"])
+
+    def test_configurable_toc_max_level_and_normalization(self):
+        md = "## Tema Alpha\n### Sub Beta\n#### Subtema Gamma\n##### Nivel Delta\n###### Nivel Epsilon\n"
+        parsed_3 = md_engine.parse_markdown(md, toc_max_level=3)
+        self.assertEqual(parsed_3["toc"], "")  # solo 2 encabezados <= H3
+
+        md_3_valid = "## Tema Alpha\n### Sub Beta\n### Sub Beta 2\n#### Subtema Gamma\n"
+        parsed_3_valid = md_engine.parse_markdown(md_3_valid, toc_max_level=3)
+        self.assertIn('data-ui-text="Sub Beta 2"', parsed_3_valid["toc"])
+        self.assertNotIn('data-ui-text="Subtema Gamma"', parsed_3_valid["toc"])
+
+        parsed_6 = md_engine.parse_markdown(md, toc_max_level=6)
+        self.assertIn('data-ui-text="Subtema Gamma"', parsed_6["toc"])
+        self.assertIn('data-ui-text="Nivel Delta"', parsed_6["toc"])
+        self.assertIn('data-ui-text="Nivel Epsilon"', parsed_6["toc"])
+        self.assertIn("toc-sub-4", parsed_6["toc"])
+
+        self.assertEqual(md_engine.normalize_toc_max_level(True), 4)
+        self.assertEqual(md_engine.normalize_toc_max_level("bad"), 4)
+        self.assertEqual(md_engine.normalize_toc_max_level(0), 1)
+        self.assertEqual(md_engine.normalize_toc_max_level(99), 6)
+
+    def test_duplicate_headings_receive_unique_slugs(self):
+        md = "## Resumen\nTexto 1\n## Resumen\nTexto 2\n### Detalle\n"
+        parsed = md_engine.parse_markdown(md)
+        self.assertIn('<h2 id="resumen">Resumen</h2>', parsed["body"])
+        self.assertIn('<h2 id="resumen-2">Resumen</h2>', parsed["body"])
+        self.assertIn('href="#resumen"', parsed["toc"])
+        self.assertIn('href="#resumen-2"', parsed["toc"])
+
+    def test_toc_hide_and_topbar_restore_controls_remain_read_aloud_silent(self):
+        md_with_toc = (
+            "# Título\n\n"
+            "## Sección 1\n\nTexto uno.\n\n"
+            "### Subsección\n\nTexto dos.\n\n"
+            "#### Subtema\n\nTexto tres.\n"
+        )
+        res = md_engine.convert_and_update_library(md_with_toc, str(self.test_root))
+        html_out = Path(res["file_path"]).read_text(encoding="utf-8")
+
+        self.assertIn('class="toc-hide-btn"', html_out)
+        self.assertIn("toggleTocVisibility(false, event)", html_out)
+        self.assertIn('id="toc-toggle-btn"', html_out)
+        self.assertIn('data-ui-text="Índice"', html_out)
+        self.assertIn("function toggleTocVisibility(forceVisible, event)", html_out)
+        self.assertIn("html.toc-hidden .toc-rail", html_out)
+
+        inspector = _SilentZoneTextInspector()
+        inspector.feed(html_out)
+        self.assertEqual(inspector.zone_texts["top-nav-bar"], [])
+        self.assertEqual(inspector.zone_texts["toc-rail"], [])
+        self.assertEqual(inspector.zone_aria_hidden.get("top-nav-bar"), "true")
+        self.assertEqual(inspector.zone_aria_hidden.get("toc-rail"), "true")
+
+        # Documento sin TOC omite el botón de índice en la barra superior
+        res_no_toc = md_engine.convert_and_update_library("# Solo título\n\nPárrafo.", str(self.test_root))
+        html_no_toc = Path(res_no_toc["file_path"]).read_text(encoding="utf-8")
+        self.assertNotIn('id="toc-toggle-btn"', html_no_toc)
+
+
 if __name__ == "__main__":
     unittest.main()
 
