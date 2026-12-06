@@ -19,6 +19,10 @@ import webbrowser
 
 from md2html.adapters.http.router import HttpRouter
 from md2html.adapters.storage.logger import log_debug, read_recent_logs
+from md2html.core.compiler.markdown_parser import (
+    DEFAULT_TOC_MAX_LEVEL,
+    normalize_toc_max_level,
+)
 from md2html.core.services.catalog_service import (
     delete_document_from_library,
     generate_index_html,
@@ -324,6 +328,8 @@ def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None
         config["close_on_convert"] = bool(payload["close_on_convert"])
     if "read_code_aloud" in payload:
         config["read_code_aloud"] = bool(payload["read_code_aloud"])
+    if "toc_max_level" in payload:
+        config["toc_max_level"] = normalize_toc_max_level(payload["toc_max_level"])
     if "system_tray_enabled" in payload:
         config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
     if "close_to_tray" in payload:
@@ -416,6 +422,9 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
     custom_title = payload.get("custom_title", "").strip() or None
     auto_open = payload.get("auto_open", config.get("auto_open", True))
     read_code_aloud = bool(payload.get("read_code_aloud", config.get("read_code_aloud", False)))
+    toc_max_level = normalize_toc_max_level(
+        payload.get("toc_max_level", config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL))
+    )
 
     md_content = ""
     input_file = payload.get("file_path")
@@ -447,6 +456,7 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             custom_title=custom_title,
             input_file_path=input_file,
             read_code_aloud=read_code_aloud,
+            toc_max_level=toc_max_level,
         )
         rt.add_recent_conversion(res)
 

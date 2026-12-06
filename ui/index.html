@@ -47,6 +47,15 @@
               <span>Hacer código legible al leer</span>
               <input type="checkbox" id="readCodeAloudToggle" class="switch-input" onchange="toggleReadCodeAloud()">
             </label>
+            <label class="switch-label" title="Nivel máximo de encabezados incluidos en el índice lateral ('En esta página')">
+              <span>Niveles en el índice</span>
+              <select id="tocMaxLevelSelect" class="select-compact" onchange="saveTocMaxLevel()">
+                <option value="3">H1 – H3</option>
+                <option value="4" selected>H1 – H4</option>
+                <option value="5">H1 – H5</option>
+                <option value="6">H1 – H6</option>
+              </select>
+            </label>
           </div>
 
           <div class="prefs-section-divider"></div>

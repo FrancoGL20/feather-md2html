@@ -23,7 +23,9 @@ from md2html.core.compiler.inline_parser import (
     slugify,
 )
 from md2html.core.compiler.markdown_parser import (
+    DEFAULT_TOC_MAX_LEVEL,
     compile_markdown_to_body,
+    normalize_toc_max_level,
     parse_markdown,
 )
 from md2html.core.compiler.math_protector import (
@@ -51,6 +53,7 @@ from md2html.core.compiler.title_detector import (
 )
 
 __all__ = [
+    "DEFAULT_TOC_MAX_LEVEL",
     "ItemNode",
     "LANGUAGE_ALIASES",
     "ListNode",
@@ -78,6 +81,7 @@ __all__ = [
     "inline_formatting",
     "is_list_marker",
     "is_math_heading_or_line",
+    "normalize_toc_max_level",
     "parse_list_items",
     "parse_markdown",
     "render_item_node",

@@ -17,6 +17,7 @@ from md2html.adapters.storage.index_cache import (
     save_index_cache,
 )
 from md2html.core.compiler import (
+    DEFAULT_TOC_MAX_LEVEL,
     ItemNode,
     LANGUAGE_ALIASES,
     ListNode,
@@ -40,6 +41,7 @@ from md2html.core.compiler import (
     inline_formatting,
     is_list_marker,
     is_math_heading_or_line,
+    normalize_toc_max_level,
     parse_list_items,
     parse_markdown,
     render_item_node,
@@ -66,6 +68,8 @@ from md2html.templates.icons import (
     ICON_EXTERNAL,
     ICON_FOLDER,
     ICON_SEARCH,
+    ICON_TOC,
+    ICON_TOC_HIDE,
 )
 from md2html.templates.loader import (
     get_common_styles,
@@ -81,6 +85,7 @@ MERMAID_CLIENT_JS = get_mermaid_client_js()
 __all__ = [
     "ALERT_ICONS",
     "COMMON_STYLES",
+    "DEFAULT_TOC_MAX_LEVEL",
     "HTML_DOC_TEMPLATE",
     "ICON_BOLT",
     "ICON_CHEVRON_DOWN",
@@ -92,6 +97,8 @@ __all__ = [
     "ICON_EXTERNAL",
     "ICON_FOLDER",
     "ICON_SEARCH",
+    "ICON_TOC",
+    "ICON_TOC_HIDE",
     "ItemNode",
     "LANGUAGE_ALIASES",
     "ListNode",
@@ -124,6 +131,7 @@ __all__ = [
     "is_list_marker",
     "is_math_heading_or_line",
     "load_index_cache",
+    "normalize_toc_max_level",
     "parse_list_items",
     "parse_markdown",
     "remove_from_index_cache",

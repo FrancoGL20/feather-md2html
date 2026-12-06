@@ -40,8 +40,22 @@ from md2html.templates.icons import (
     ICON_DIAGRAM,
     ICON_EXPORT,
     ICON_EXTERNAL,
+    ICON_TOC_HIDE,
     ICON_WRAP,
 )
+
+DEFAULT_TOC_MAX_LEVEL = 4
+
+
+def normalize_toc_max_level(value: Any) -> int:
+    """Clamps the configured maximum heading depth for the TOC to the valid H1..H6 range."""
+    if isinstance(value, bool):
+        return DEFAULT_TOC_MAX_LEVEL
+    try:
+        lvl = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_TOC_MAX_LEVEL
+    return max(1, min(6, lvl))
 
 
 def sanitize_mermaid_code(code: str) -> str:
@@ -264,11 +278,13 @@ def parse_markdown(
     custom_title: Optional[str] = None,
     input_file_path: Optional[str] = None,
     read_code_aloud: bool = True,
+    toc_max_level: int = DEFAULT_TOC_MAX_LEVEL,
 ) -> Dict[str, Any]:
     """
     Compiles raw Markdown text into a structured dictionary containing the HTML body,
     detected title, table of contents, YAML frontmatter, and runtime feature flags.
     """
+    max_toc_level = normalize_toc_max_level(toc_max_level)
     md_text = md_text.lstrip("\ufeff")
 
     math_ctx = MathContext()
@@ -302,10 +318,18 @@ def parse_markdown(
 
     html_blocks: List[str] = []
     toc_items: List[Tuple[int, str, str]] = []
+    used_slugs: Dict[str, int] = {}
+    body_h1_count = 0
     title_line_consumed = False
     mermaid_count = 0
     has_mermaid = False
     has_code = False
+
+    def _next_unique_slug(text: str) -> str:
+        base = slugify(text)
+        count = used_slugs.get(base, 0) + 1
+        used_slugs[base] = count
+        return base if count == 1 else f"{base}-{count}"
 
     def render_code_block_helper(code_raw: str, lang: str) -> str:
         nonlocal mermaid_count, has_mermaid, has_code
@@ -372,15 +396,19 @@ def parse_markdown(
             next_line = body_lines[i + 1].strip()
             if re.match(r"^[=]{3,}\s*$", next_line):
                 clean_heading = clean_markdown_inline(stripped) or stripped
-                slug = slugify(clean_heading)
+                slug = _next_unique_slug(clean_heading)
+                body_h1_count += 1
+                if 1 <= max_toc_level:
+                    toc_items.append((1, clean_heading, slug))
                 heading_content = inline_formatting(stripped)
                 html_blocks.append(f'<h1 id="{slug}">{heading_content}</h1>')
                 i += 2
                 continue
             elif re.match(r"^[-]{3,}\s*$", next_line) and not stripped.startswith("-"):
                 clean_heading = clean_markdown_inline(stripped) or stripped
-                slug = slugify(clean_heading)
-                toc_items.append((2, clean_heading, slug))
+                slug = _next_unique_slug(clean_heading)
+                if 2 <= max_toc_level:
+                    toc_items.append((2, clean_heading, slug))
                 heading_content = inline_formatting(stripped)
                 html_blocks.append(f'<h2 id="{slug}">{heading_content}</h2>')
                 i += 2
@@ -419,9 +447,11 @@ def parse_markdown(
             level = len(heading_match.group(1))
             heading_raw = heading_match.group(2).strip()
             clean_heading = clean_markdown_inline(heading_raw) or heading_raw
-            slug = slugify(clean_heading)
+            slug = _next_unique_slug(clean_heading)
 
-            if level in (2, 3):
+            if level == 1:
+                body_h1_count += 1
+            if 1 <= level <= max_toc_level:
                 toc_items.append((level, clean_heading, slug))
 
             heading_content = inline_formatting(heading_raw)
@@ -571,11 +601,23 @@ def parse_markdown(
             html_blocks.append(f"<p>{inline_formatting(stripped)}</p>")
             i += 1
 
+    title_id = ""
+    if title_src in ("h1", "setext_h1") and body_h1_count > 0 and 1 <= max_toc_level:
+        title_id = _next_unique_slug(smart_title)
+        toc_items.insert(0, (1, smart_title, title_id))
+
     toc_html = ""
     if len(toc_items) >= 3:
+        min_level = min(lvl for lvl, _text, _slug in toc_items)
         toc_li = []
         for lvl, text, slug in toc_items:
-            cls_attr = ' class="toc-sub"' if lvl == 3 else ""
+            depth = max(0, min(5, lvl - min_level))
+            if depth == 0:
+                cls_attr = ""
+            elif depth == 1:
+                cls_attr = ' class="toc-sub"'
+            else:
+                cls_attr = f' class="toc-sub toc-sub-{depth}"'
             if _TOKEN_INLINE_PREFIX in text or _TOKEN_BLOCK_PREFIX in text:
                 toc_li.append(f'<li{cls_attr}><a href="#{slug}">{escape(text)}</a></li>')
             else:
@@ -583,14 +625,22 @@ def parse_markdown(
                     f'<li{cls_attr}><a href="#{slug}" class="ui-text" data-ui-text="{escape_attr(text)}"></a></li>'
                 )
         toc_html = (
-            f'<aside class="toc-rail" aria-hidden="true">\n'
+            f'<aside class="toc-rail" id="toc-rail" aria-hidden="true">\n'
             f'  <details class="toc-box" open>\n'
-            f'    <summary><span class="ui-text" data-ui-text="En esta página"></span></summary>\n'
+            f'    <summary class="toc-header">\n'
+            f'      <span class="toc-title ui-text" data-ui-text="En esta página"></span>\n'
+            f'      <button type="button" class="toc-hide-btn" '
+            f'onclick="toggleTocVisibility(false, event)" '
+            f'title="Ocultar índice de contenido" '
+            f'aria-label="Ocultar índice de contenido">{ICON_TOC_HIDE}</button>\n'
+            f'    </summary>\n'
             f'    <nav class="toc-nav"><ul>{"".join(toc_li)}</ul></nav>\n'
             f"  </details>\n"
             f"</aside>"
         )
         toc_html = math_ctx.restore_html(toc_html)
+    else:
+        title_id = ""
 
     raw_body = "\n".join(html_blocks)
     final_body = math_ctx.restore_html(raw_body)
@@ -598,6 +648,7 @@ def parse_markdown(
 
     return {
         "title": final_title,
+        "title_id": title_id,
         "badge": "",
         "subtitle": "",
         "body": final_body,
@@ -614,6 +665,7 @@ def compile_markdown_to_body(
     custom_title: Optional[str] = None,
     input_file_path: Optional[str] = None,
     read_code_aloud: bool = True,
+    toc_max_level: int = DEFAULT_TOC_MAX_LEVEL,
 ) -> str:
     """Compiles Markdown text directly into an HTML body fragment."""
     return parse_markdown(
@@ -621,4 +673,5 @@ def compile_markdown_to_body(
         custom_title=custom_title,
         input_file_path=input_file_path,
         read_code_aloud=read_code_aloud,
+        toc_max_level=toc_max_level,
     )["body"]

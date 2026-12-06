@@ -3,6 +3,7 @@ let currentConfig = {
   auto_open: true,
   close_on_convert: false,
   read_code_aloud: false,
+  toc_max_level: 4,
   auto_cleanup_enabled: false,
   max_library_size_mb: 100,
   cleanup_margin_mb: 5
@@ -75,6 +76,10 @@ async function loadConfig() {
     const readCodeToggle = document.getElementById('readCodeAloudToggle');
     if (readCodeToggle) {
       readCodeToggle.checked = !!data.read_code_aloud;
+    }
+    const tocLevelSelect = document.getElementById('tocMaxLevelSelect');
+    if (tocLevelSelect && document.activeElement !== tocLevelSelect) {
+      tocLevelSelect.value = String(data.toc_max_level ?? 4);
     }
     const autoCleanupToggle = document.getElementById('autoCleanupToggle');
     if (autoCleanupToggle) {
@@ -331,6 +336,30 @@ async function toggleReadCodeAloud() {
     body: JSON.stringify({ read_code_aloud: isChecked })
   });
   showToast(isChecked ? 'Hacer código legible al leer: ACTIVADO' : 'Hacer código legible al leer: DESACTIVADO');
+}
+
+async function saveTocMaxLevel() {
+  const sel = document.getElementById('tocMaxLevelSelect');
+  if (!sel) return;
+  const levelVal = parseInt(sel.value, 10);
+  const safeLevel = Number.isFinite(levelVal) ? levelVal : 4;
+  currentConfig.toc_max_level = safeLevel;
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ toc_max_level: safeLevel })
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      currentConfig = updated;
+      sel.value = String(updated.toc_max_level ?? safeLevel);
+      showToast(`Índice configurado: H1–H${sel.value}`);
+    }
+  } catch (err) {
+    console.error('Error guardando niveles del índice:', err);
+    showToast('No se pudo guardar la configuración del índice');
+  }
 }
 
 async function toggleAutoCleanup() {
@@ -600,10 +629,13 @@ async function performConversion() {
   const customTitle = document.getElementById('customTitleInput').value.trim();
 
   const readCodeToggle = document.getElementById('readCodeAloudToggle');
+  const tocLevelSelect = document.getElementById('tocMaxLevelSelect');
+  const parsedTocLevel = tocLevelSelect ? parseInt(tocLevelSelect.value, 10) : NaN;
   let payload = {
     custom_title: customTitle,
     auto_open: document.getElementById('autoOpenToggle').checked,
-    read_code_aloud: readCodeToggle ? readCodeToggle.checked : !!currentConfig.read_code_aloud
+    read_code_aloud: readCodeToggle ? readCodeToggle.checked : !!currentConfig.read_code_aloud,
+    toc_max_level: Number.isFinite(parsedTocLevel) ? parsedTocLevel : (currentConfig.toc_max_level ?? 4)
   };
 
   if (activeTab === 'file') {
