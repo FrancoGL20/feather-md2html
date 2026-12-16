@@ -33,6 +33,8 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
         self.assertFalse(config.get("close_on_convert", True))
         self.assertFalse(config.get("read_code_aloud", True))
         self.assertEqual(config.get("toc_max_level"), 4)
+        self.assertEqual(config.get("output_font_size"), "md")
+        self.assertFalse(config.get("wide_mode", True))
         self.assertFalse(config.get("auto_cleanup_enabled", True))
         self.assertEqual(config.get("max_library_size_mb"), 100)
         self.assertEqual(config.get("cleanup_margin_mb"), 5)
@@ -60,6 +62,33 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
         )
         config2 = app.get_or_create_config()
         self.assertEqual(config2["toc_max_level"], 4)
+
+    def test_output_font_size_and_wide_mode_config_sanitization(self):
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "output_font_size": "XL",
+                "wide_mode": 1,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        config = app.get_or_create_config()
+        self.assertEqual(config["output_font_size"], "xl")
+        self.assertTrue(config["wide_mode"])
+
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "output_font_size": "invalid-size",
+                "wide_mode": False,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        config2 = app.get_or_create_config()
+        self.assertEqual(config2["output_font_size"], "md")
+        self.assertFalse(config2["wide_mode"])
 
     def test_retention_config_sanitizes_invalid_values(self):
         self.test_config.write_text(

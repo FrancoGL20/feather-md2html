@@ -1947,6 +1947,61 @@ class TestTocHierarchyAndCollapse(IsolatedEnvironmentTestCase):
         html_no_toc = Path(res_no_toc["file_path"]).read_text(encoding="utf-8")
         self.assertNotIn('id="toc-toggle-btn"', html_no_toc)
 
+    def test_toc_specificity_fix_and_ancestor_highlight_rules(self):
+        styles = md_engine.get_common_styles()
+        template = md_engine.get_html_doc_template()
+
+        self.assertNotIn(".toc-nav li:not(.toc-sub) > a", styles)
+        self.assertIn(".toc-nav ul li > a.active-ancestor", styles)
+        self.assertIn(".toc-nav ul li > a.active", styles)
+        self.assertIn("--toc-active-bg", styles)
+        self.assertIn("--toc-ancestor-bg", styles)
+        self.assertIn("active-ancestor", template)
+        self.assertIn("targets[i].level < minLevel", template)
+
+    def test_font_size_and_wide_mode_controls_and_toc_hidden_expansion(self):
+        self.assertEqual(md_engine.normalize_font_size("XS"), "xs")
+        self.assertEqual(md_engine.normalize_font_size("chico"), "sm")
+        self.assertEqual(md_engine.normalize_font_size("mediano"), "md")
+        self.assertEqual(md_engine.normalize_font_size("grande"), "lg")
+        self.assertEqual(md_engine.normalize_font_size("XL"), "xl")
+        self.assertEqual(md_engine.normalize_font_size("invalid"), "md")
+        self.assertEqual(md_engine.normalize_font_size(True), "md")
+        self.assertEqual(md_engine.normalize_font_size(None), "md")
+
+        styles = md_engine.get_common_styles()
+        self.assertIn("html.toc-hidden .container.doc-grid:has(.toc-rail)", styles)
+        hidden_rule = styles.split("html.toc-hidden .container.doc-grid:has(.toc-rail)")[1].split("}")[0]
+        self.assertIn("max-width: 1080px;", hidden_rule)
+        self.assertIn("html.wide-mode .container.doc-grid:has(.toc-rail)", styles)
+        self.assertIn('html[data-font-size="xs"]', styles)
+        self.assertIn('html[data-font-size="xl"]', styles)
+
+        md = "# Título\n\n## Sección 1\n\n### Subsección 1.1\n\n#### Detalle\n\nTexto.\n"
+        res = md_engine.convert_and_update_library(
+            md,
+            str(self.test_root),
+            output_font_size="lg",
+            wide_mode=True,
+        )
+        html_out = Path(res["file_path"]).read_text(encoding="utf-8")
+
+        self.assertIn('class="wide-mode"', html_out)
+        self.assertIn('data-font-size="lg"', html_out)
+        self.assertIn('data-default-font-size="lg"', html_out)
+        self.assertIn('data-default-wide="true"', html_out)
+        self.assertIn('id="wide-mode-btn"', html_out)
+        self.assertIn('id="font-size-btn"', html_out)
+        self.assertIn('data-ui-text="Texto: L"', html_out)
+        self.assertIn('data-ui-text="Ancho"', html_out)
+        self.assertLess(Path(res["file_path"]).stat().st_size, 50000)
+
+        inspector = _SilentZoneTextInspector()
+        inspector.feed(html_out)
+        self.assertEqual(inspector.zone_texts["top-nav-bar"], [])
+        self.assertEqual(inspector.zone_texts["toc-rail"], [])
+        self.assertEqual(inspector.zone_aria_hidden.get("top-nav-bar"), "true")
+
 
 if __name__ == "__main__":
     unittest.main()

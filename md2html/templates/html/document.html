@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"{html_wide_attr} data-font-size="{font_size}" data-default-font-size="{font_size}" data-default-wide="{default_wide}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -25,6 +25,39 @@
       </div>
       <div class="nav-actions-group">
         {toc_toggle}
+        <button type="button" class="theme-toggle-btn{wide_active_cls}" id="wide-mode-btn" onclick="toggleWideMode()" aria-pressed="{wide_aria_pressed}" title="{wide_title}">
+          {icon_wide_mode}
+          <span class="ui-text" data-ui-text="Ancho"></span>
+        </button>
+        <div class="font-size-wrapper">
+          <button type="button" class="theme-toggle-btn" id="font-size-btn" onclick="toggleFontSizeMenu(event)" aria-expanded="false" aria-controls="font-size-menu" title="Cambiar tamaño del texto">
+            {icon_font_size}
+            <span class="ui-text" id="font-size-label" data-ui-text="Texto: {font_size_label}"></span>
+            {icon_chevron_down}
+          </button>
+          <div class="font-size-menu" id="font-size-menu" role="menu" aria-label="Tamaño de texto">
+            <button type="button" class="font-size-option" data-size="xs" onclick="setFontSize('xs')" role="menuitem">
+              <span class="font-size-code ui-text" data-ui-text="XS"></span>
+              <span class="ui-text" data-ui-text="Muy chico"></span>
+            </button>
+            <button type="button" class="font-size-option" data-size="sm" onclick="setFontSize('sm')" role="menuitem">
+              <span class="font-size-code ui-text" data-ui-text="S"></span>
+              <span class="ui-text" data-ui-text="Chico"></span>
+            </button>
+            <button type="button" class="font-size-option" data-size="md" onclick="setFontSize('md')" role="menuitem">
+              <span class="font-size-code ui-text" data-ui-text="M"></span>
+              <span class="ui-text" data-ui-text="Mediano"></span>
+            </button>
+            <button type="button" class="font-size-option" data-size="lg" onclick="setFontSize('lg')" role="menuitem">
+              <span class="font-size-code ui-text" data-ui-text="L"></span>
+              <span class="ui-text" data-ui-text="Grande"></span>
+            </button>
+            <button type="button" class="font-size-option" data-size="xl" onclick="setFontSize('xl')" role="menuitem">
+              <span class="font-size-code ui-text" data-ui-text="XL"></span>
+              <span class="ui-text" data-ui-text="Muy grande"></span>
+            </button>
+          </div>
+        </div>
         {code_read_toggle}
         <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
           <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
@@ -365,6 +398,115 @@
       }}
     }}
 
+    function getDocStorageKey(prefix) {{
+      return prefix + ':' + (window.location.pathname || 'doc');
+    }}
+
+    const FONT_SIZE_LABELS = {{ xs: 'XS', sm: 'S', md: 'M', lg: 'L', xl: 'XL' }};
+
+    function applyFontSize(size, persist) {{
+      const valid = Object.prototype.hasOwnProperty.call(FONT_SIZE_LABELS, size) ? size : 'md';
+      document.documentElement.setAttribute('data-font-size', valid);
+      const label = document.getElementById('font-size-label');
+      if (label) {{
+        label.dataset.uiText = 'Texto: ' + FONT_SIZE_LABELS[valid];
+      }}
+      document.querySelectorAll('#font-size-menu .font-size-option').forEach(opt => {{
+        opt.classList.toggle('active', opt.dataset.size === valid);
+      }});
+      if (persist) {{
+        try {{
+          localStorage.setItem(getDocStorageKey('apple-md-font-size'), valid);
+        }} catch (e) {{}}
+      }}
+    }}
+
+    function initFontSize() {{
+      const fallback = document.documentElement.dataset.defaultFontSize || 'md';
+      let saved = '';
+      try {{
+        saved = localStorage.getItem(getDocStorageKey('apple-md-font-size')) || '';
+      }} catch (e) {{}}
+      applyFontSize(saved || fallback, false);
+    }}
+
+    function closeFontSizeMenu() {{
+      const menu = document.getElementById('font-size-menu');
+      const btn = document.getElementById('font-size-btn');
+      if (menu) menu.classList.remove('show');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }}
+
+    function toggleFontSizeMenu(event) {{
+      if (event) {{
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      const menu = document.getElementById('font-size-menu');
+      const btn = document.getElementById('font-size-btn');
+      if (!menu || !btn) return;
+      const isOpen = menu.classList.toggle('show');
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    }}
+
+    function setFontSize(size) {{
+      applyFontSize(size, true);
+      closeFontSizeMenu();
+    }}
+
+    document.addEventListener('click', (e) => {{
+      const wrapper = document.querySelector('.font-size-wrapper');
+      if (wrapper && !wrapper.contains(e.target)) {{
+        closeFontSizeMenu();
+      }}
+    }});
+
+    document.addEventListener('keydown', (e) => {{
+      if (e.key === 'Escape') {{
+        closeFontSizeMenu();
+      }}
+    }});
+
+    initFontSize();
+
+    function applyWideMode(enabled, persist) {{
+      const isWide = !!enabled;
+      document.documentElement.classList.toggle('wide-mode', isWide);
+      const btn = document.getElementById('wide-mode-btn');
+      if (btn) {{
+        btn.classList.toggle('active', isWide);
+        btn.setAttribute('aria-pressed', isWide ? 'true' : 'false');
+        btn.title = isWide ? 'Volver al ancho estándar' : 'Activar ancho completo';
+      }}
+      if (persist) {{
+        try {{
+          localStorage.setItem(getDocStorageKey('apple-md-wide-mode'), isWide ? '1' : '0');
+        }} catch (e) {{}}
+      }}
+    }}
+
+    function initWideMode() {{
+      const fallback = document.documentElement.dataset.defaultWide === 'true';
+      let saved = null;
+      try {{
+        saved = localStorage.getItem(getDocStorageKey('apple-md-wide-mode'));
+      }} catch (e) {{}}
+      if (saved === '1') {{
+        applyWideMode(true, false);
+      }} else if (saved === '0') {{
+        applyWideMode(false, false);
+      }} else {{
+        applyWideMode(fallback, false);
+      }}
+    }}
+
+    function toggleWideMode() {{
+      const currentlyWide = document.documentElement.classList.contains('wide-mode');
+      applyWideMode(!currentlyWide, true);
+    }}
+
+    initWideMode();
+
     function toggleTocVisibility(forceVisible, event) {{
       if (event) {{
         event.preventDefault();
@@ -392,23 +534,68 @@
         .map(a => {{
           const id = (a.getAttribute('href') || '').replace(/^#/, '');
           const el = id ? document.getElementById(id) : null;
-          return el ? {{ link: a, el }} : null;
+          if (!el) return null;
+          const tagLevel = /^H[1-6]$/i.test(el.tagName) ? parseInt(el.tagName.slice(1), 10) : 2;
+          return {{ link: a, el, id, level: tagLevel }};
         }})
         .filter(Boolean);
       if (targets.length === 0) return;
 
+      const tocRail = document.getElementById('toc-rail');
+
       const updateActive = () => {{
-        let current = targets[0];
+        let activeIdx = 0;
         const offset = 96;
-        for (const item of targets) {{
-          if (item.el.getBoundingClientRect().top <= offset) {{
-            current = item;
+        for (let i = 0; i < targets.length; i++) {{
+          if (targets[i].el.getBoundingClientRect().top <= offset) {{
+            activeIdx = i;
           }}
         }}
-        links.forEach(l => l.classList.remove('active'));
+
+        const docEl = document.documentElement;
+        if (
+          docEl.scrollHeight > window.innerHeight + 20 &&
+          window.scrollY > 0 &&
+          window.innerHeight + window.scrollY >= docEl.scrollHeight - 4
+        ) {{
+          const hashId = (window.location.hash || '').replace(/^#/, '');
+          const hashIdx = hashId ? targets.findIndex(t => t.id === hashId) : -1;
+          if (hashIdx >= 0 && targets[hashIdx].el.getBoundingClientRect().top >= 0) {{
+            activeIdx = hashIdx;
+          }} else if (targets[targets.length - 1].el.getBoundingClientRect().top < window.innerHeight) {{
+            activeIdx = targets.length - 1;
+          }}
+        }}
+
+        links.forEach(l => {{
+          l.classList.remove('active');
+          l.classList.remove('active-ancestor');
+        }});
+
+        const current = targets[activeIdx];
         current.link.classList.add('active');
+
+        let minLevel = current.level;
+        for (let i = activeIdx - 1; i >= 0; i--) {{
+          if (targets[i].level < minLevel) {{
+            targets[i].link.classList.add('active-ancestor');
+            minLevel = targets[i].level;
+          }}
+        }}
+
+        if (tocRail && tocRail.clientHeight > 0 && !document.documentElement.classList.contains('toc-hidden')) {{
+          const railRect = tocRail.getBoundingClientRect();
+          const linkRect = current.link.getBoundingClientRect();
+          if (linkRect.top < railRect.top + 16 || linkRect.bottom > railRect.bottom - 16) {{
+            const delta = linkRect.top - railRect.top - tocRail.clientHeight * 0.35;
+            tocRail.scrollBy({{ top: delta, behavior: 'auto' }});
+          }}
+        }}
       }};
+
       window.addEventListener('scroll', updateActive, {{ passive: true }});
+      window.addEventListener('resize', updateActive, {{ passive: true }});
+      window.addEventListener('hashchange', updateActive);
       updateActive();
     }}
     initTocScrollSpy();

@@ -318,6 +318,45 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn('data-ui-text="B"', html_3)
         self.assertNotIn('data-ui-text="D"', html_3)
 
+    def test_post_config_updates_font_size_and_wide_mode_and_applies_to_conversion(self):
+        status_cfg, _, cfg_data = self._http_post_json("/api/config", {
+            "output_font_size": "lg",
+            "wide_mode": True,
+        })
+        self.assertEqual(status_cfg, 200)
+        self.assertEqual(cfg_data.get("output_font_size"), "lg")
+        self.assertTrue(cfg_data.get("wide_mode"))
+
+        saved_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertEqual(saved_cfg.get("output_font_size"), "lg")
+        self.assertTrue(saved_cfg.get("wide_mode"))
+
+        status_conv, _, conv_data = self._http_post_json("/api/convert", {
+            "text": "# Título\n\n## A\n\n## B\n\n## C\n",
+            "custom_title": "Doc Ancho Grande",
+            "auto_open": False,
+        })
+        self.assertEqual(status_conv, 200)
+        html_out = Path(conv_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-font-size="lg"', html_out)
+        self.assertIn('data-default-wide="true"', html_out)
+        self.assertIn('class="wide-mode"', html_out)
+        self.assertIn('data-ui-text="Texto: L"', html_out)
+
+        status_ovr, _, ovr_data = self._http_post_json("/api/convert", {
+            "text": "# Título\n\n## A\n\n## B\n\n## C\n",
+            "custom_title": "Override Chico",
+            "output_font_size": "xs",
+            "wide_mode": False,
+            "auto_open": False,
+        })
+        self.assertEqual(status_ovr, 200)
+        html_ovr = Path(ovr_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-font-size="xs"', html_ovr)
+        self.assertIn('data-default-wide="false"', html_ovr)
+        self.assertNotIn('class="wide-mode"', html_ovr)
+        self.assertIn('data-ui-text="Texto: XS"', html_ovr)
+
     def test_post_adjust_window(self):
         status, _, data = self._http_post_json("/api/adjust-window", {
             "screen_w": 1920,

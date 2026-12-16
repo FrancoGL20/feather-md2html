@@ -105,6 +105,22 @@ ICON_TOC_HIDE = (
     '<polyline points="9 9 12 12 9 15"></polyline></svg>'
 )
 
+ICON_FONT_SIZE = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="4 7 4 4 20 4 20 7"></polyline>'
+    '<line x1="9" y1="20" x2="15" y2="20"></line>'
+    '<line x1="12" y1="4" x2="12" y2="20"></line></svg>'
+)
+
+ICON_WIDE_MODE = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="7 8 3 12 7 16"></polyline>'
+    '<polyline points="17 8 21 12 17 16"></polyline>'
+    '<line x1="3" y1="12" x2="21" y2="12"></line></svg>'
+)
+
 ALERT_ICONS: Dict[str, str] = {
     "note": (
         '<svg viewBox="0 0 16 16" fill="currentColor">'

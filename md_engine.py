@@ -55,7 +55,13 @@ from md2html.core.services.catalog_service import (
     generate_index_html,
     generate_latest_redirect,
 )
-from md2html.core.services.conversion_service import convert_and_update_library
+from md2html.core.services.conversion_service import (
+    DEFAULT_FONT_SIZE,
+    FONT_SIZE_LABELS,
+    VALID_FONT_SIZES,
+    convert_and_update_library,
+    normalize_font_size,
+)
 from md2html.templates.icons import (
     ALERT_ICONS,
     ICON_BOLT,
@@ -67,9 +73,11 @@ from md2html.templates.icons import (
     ICON_EXPORT,
     ICON_EXTERNAL,
     ICON_FOLDER,
+    ICON_FONT_SIZE,
     ICON_SEARCH,
     ICON_TOC,
     ICON_TOC_HIDE,
+    ICON_WIDE_MODE,
 )
 from md2html.templates.loader import (
     get_common_styles,
@@ -85,7 +93,9 @@ MERMAID_CLIENT_JS = get_mermaid_client_js()
 __all__ = [
     "ALERT_ICONS",
     "COMMON_STYLES",
+    "DEFAULT_FONT_SIZE",
     "DEFAULT_TOC_MAX_LEVEL",
+    "FONT_SIZE_LABELS",
     "HTML_DOC_TEMPLATE",
     "ICON_BOLT",
     "ICON_CHEVRON_DOWN",
@@ -96,9 +106,11 @@ __all__ = [
     "ICON_EXPORT",
     "ICON_EXTERNAL",
     "ICON_FOLDER",
+    "ICON_FONT_SIZE",
     "ICON_SEARCH",
     "ICON_TOC",
     "ICON_TOC_HIDE",
+    "ICON_WIDE_MODE",
     "ItemNode",
     "LANGUAGE_ALIASES",
     "ListNode",
@@ -106,6 +118,7 @@ __all__ = [
     "MERMAID_CLIENT_JS",
     "MathContext",
     "SUPPORTED_LANGUAGES",
+    "VALID_FONT_SIZES",
     "_INDEX_CACHE_LOCK",
     "_TITLE_CACHE",
     "build_math_block_html",
@@ -131,6 +144,7 @@ __all__ = [
     "is_list_marker",
     "is_math_heading_or_line",
     "load_index_cache",
+    "normalize_font_size",
     "normalize_toc_max_level",
     "parse_list_items",
     "parse_markdown",

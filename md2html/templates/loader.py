@@ -33,6 +33,11 @@ def get_math_styles() -> str:
     return "\n" + _read_template_file("styles/math.css")
 
 
+def get_document_base_styles() -> str:
+    """Returns base document CSS without MathJax rules."""
+    return "\n" + _read_template_file("styles/document.css")
+
+
 def get_common_styles() -> str:
     """Returns combined base document CSS and MathJax CSS."""
     doc_css = _read_template_file("styles/document.css")

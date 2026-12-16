@@ -16,6 +16,10 @@ from md2html.core.compiler.markdown_parser import (
     DEFAULT_TOC_MAX_LEVEL,
     normalize_toc_max_level,
 )
+from md2html.core.services.conversion_service import (
+    DEFAULT_FONT_SIZE,
+    normalize_font_size,
+)
 from md2html.core.services.retention_service import (
     DEFAULT_CLEANUP_MARGIN_MB,
     DEFAULT_MAX_LIBRARY_SIZE_MB,
@@ -55,6 +59,8 @@ class JsonConfigRepository:
             "close_on_convert": False,
             "read_code_aloud": False,
             "toc_max_level": DEFAULT_TOC_MAX_LEVEL,
+            "output_font_size": DEFAULT_FONT_SIZE,
+            "wide_mode": False,
             "system_tray_enabled": True,
             "close_to_tray": True,
             "first_tray_notification_shown": False,
@@ -84,6 +90,10 @@ class JsonConfigRepository:
         config["toc_max_level"] = normalize_toc_max_level(
             config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL)
         )
+        config["output_font_size"] = normalize_font_size(
+            config.get("output_font_size", DEFAULT_FONT_SIZE)
+        )
+        config["wide_mode"] = bool(config.get("wide_mode", False))
         safe_max_mb, safe_margin_mb = normalize_retention_settings(
             config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
             config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
