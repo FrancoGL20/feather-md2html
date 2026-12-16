@@ -21,13 +21,72 @@ from md2html.core.services.catalog_service import (
     generate_index_html,
     generate_latest_redirect,
 )
-from md2html.templates.icons import ICON_BOLT, ICON_CODE, ICON_FOLDER, ICON_TOC
+from md2html.templates.icons import (
+    ICON_BOLT,
+    ICON_CHEVRON_DOWN,
+    ICON_CODE,
+    ICON_FOLDER,
+    ICON_FONT_SIZE,
+    ICON_TOC,
+    ICON_WIDE_MODE,
+)
 from md2html.templates.loader import (
     get_common_styles,
+    get_document_base_styles,
     get_html_doc_template,
     get_mermaid_client_js,
     get_mermaid_runtime_code,
 )
+
+VALID_FONT_SIZES = ("xs", "sm", "md", "lg", "xl")
+DEFAULT_FONT_SIZE = "md"
+FONT_SIZE_LABELS: Dict[str, str] = {
+    "xs": "XS",
+    "sm": "S",
+    "md": "M",
+    "lg": "L",
+    "xl": "XL",
+}
+_FONT_SIZE_ALIASES: Dict[str, str] = {
+    "xs": "xs",
+    "muy chico": "xs",
+    "extra-small": "xs",
+    "sm": "sm",
+    "s": "sm",
+    "chico": "sm",
+    "small": "sm",
+    "md": "md",
+    "m": "md",
+    "mediano": "md",
+    "medium": "md",
+    "lg": "lg",
+    "l": "lg",
+    "grande": "lg",
+    "large": "lg",
+    "xl": "xl",
+    "muy grande": "xl",
+    "extra-large": "xl",
+}
+
+
+def normalize_font_size(value: Any) -> str:
+    """Normalizes configured output font size into canonical ('xs'|'sm'|'md'|'lg'|'xl')."""
+    if isinstance(value, bool) or not isinstance(value, str):
+        return DEFAULT_FONT_SIZE
+    return _FONT_SIZE_ALIASES.get(value.strip().lower(), DEFAULT_FONT_SIZE)
+
+
+def _compact_css(css: str) -> str:
+    """Losslessly removes CSS comments and redundant whitespace while preserving property tokens."""
+    cleaned = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return re.sub(r"\s*([{};])\s*", r"\1", cleaned)
+
+
+def _compact_template(tpl: str) -> str:
+    """Strips blank lines and leading/trailing line indentation from the HTML template before formatting."""
+    return "\n".join(line.strip() for line in tpl.splitlines() if line.strip())
+
 
 _GENERIC_STEMS = frozenset(
     {"temp", "input", "a", "b", "test", "tmp", "untitled", "document", "documento"}
@@ -41,6 +100,8 @@ def convert_and_update_library(
     input_file_path: Optional[str] = None,
     read_code_aloud: bool = True,
     toc_max_level: int = DEFAULT_TOC_MAX_LEVEL,
+    output_font_size: str = DEFAULT_FONT_SIZE,
+    wide_mode: bool = False,
 ) -> Dict[str, Any]:
     """
     Compiles Markdown to a standalone HTML document, persists it to root_dir_str,
@@ -127,10 +188,26 @@ def convert_and_update_library(
             f"        </button>"
         )
 
-    template = get_html_doc_template()
+    safe_font_size = normalize_font_size(output_font_size)
+    safe_wide_mode = bool(wide_mode)
+    html_wide_attr = ' class="wide-mode"' if safe_wide_mode else ""
+    default_wide = "true" if safe_wide_mode else "false"
+    wide_active_cls = " active" if safe_wide_mode else ""
+    wide_aria_pressed = "true" if safe_wide_mode else "false"
+    wide_title = "Volver al ancho estándar" if safe_wide_mode else "Activar ancho completo"
+
+    raw_styles = get_common_styles() if parsed.get("has_math") else get_document_base_styles()
+    template = _compact_template(get_html_doc_template())
     html_out = template.format(
         title=escape(final_title),
-        styles=get_common_styles(),
+        styles=_compact_css(raw_styles),
+        html_wide_attr=html_wide_attr,
+        font_size=safe_font_size,
+        font_size_label=FONT_SIZE_LABELS[safe_font_size],
+        default_wide=default_wide,
+        wide_active_cls=wide_active_cls,
+        wide_aria_pressed=wide_aria_pressed,
+        wide_title=wide_title,
         header_title=escape(final_title),
         header_title_id=header_title_id,
         header_badge="",
@@ -143,6 +220,9 @@ def convert_and_update_library(
         footer_date=escape_attr(now_str),
         icon_folder=ICON_FOLDER,
         icon_bolt=ICON_BOLT,
+        icon_font_size=ICON_FONT_SIZE,
+        icon_chevron_down=ICON_CHEVRON_DOWN,
+        icon_wide_mode=ICON_WIDE_MODE,
         toc_toggle=toc_toggle,
         code_read_toggle=code_read_toggle,
         mermaid_scripts=mermaid_injection,

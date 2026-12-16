@@ -56,6 +56,20 @@
                 <option value="6">H1 – H6</option>
               </select>
             </label>
+            <label class="switch-label" title="Tamaño tipográfico inicial del documento HTML generado (también ajustable en la página)">
+              <span>Tamaño de texto</span>
+              <select id="outputFontSizeSelect" class="select-compact" onchange="saveOutputFontSize()">
+                <option value="xs">XS · Muy chico</option>
+                <option value="sm">S · Chico</option>
+                <option value="md" selected>M · Mediano</option>
+                <option value="lg">L · Grande</option>
+                <option value="xl">XL · Muy grande</option>
+              </select>
+            </label>
+            <label class="switch-label" title="Si está activo, el documento HTML generado inicia ocupando todo el ancho disponible de la pantalla">
+              <span>Ancho completo por defecto</span>
+              <input type="checkbox" id="wideModeToggle" class="switch-input" onchange="toggleWideModeDefault()">
+            </label>
           </div>
 
           <div class="prefs-section-divider"></div>

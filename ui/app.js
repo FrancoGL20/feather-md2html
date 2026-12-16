@@ -4,6 +4,8 @@ let currentConfig = {
   close_on_convert: false,
   read_code_aloud: false,
   toc_max_level: 4,
+  output_font_size: 'md',
+  wide_mode: false,
   auto_cleanup_enabled: false,
   max_library_size_mb: 100,
   cleanup_margin_mb: 5
@@ -80,6 +82,14 @@ async function loadConfig() {
     const tocLevelSelect = document.getElementById('tocMaxLevelSelect');
     if (tocLevelSelect && document.activeElement !== tocLevelSelect) {
       tocLevelSelect.value = String(data.toc_max_level ?? 4);
+    }
+    const fontSizeSelect = document.getElementById('outputFontSizeSelect');
+    if (fontSizeSelect && document.activeElement !== fontSizeSelect) {
+      fontSizeSelect.value = String(data.output_font_size || 'md');
+    }
+    const wideModeToggle = document.getElementById('wideModeToggle');
+    if (wideModeToggle) {
+      wideModeToggle.checked = !!data.wide_mode;
     }
     const autoCleanupToggle = document.getElementById('autoCleanupToggle');
     if (autoCleanupToggle) {
@@ -362,6 +372,52 @@ async function saveTocMaxLevel() {
   }
 }
 
+async function saveOutputFontSize() {
+  const sel = document.getElementById('outputFontSizeSelect');
+  if (!sel) return;
+  const sizeVal = sel.value || 'md';
+  currentConfig.output_font_size = sizeVal;
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ output_font_size: sizeVal })
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      currentConfig = updated;
+      sel.value = String(updated.output_font_size || sizeVal);
+      const labels = { xs: 'XS', sm: 'S', md: 'M', lg: 'L', xl: 'XL' };
+      showToast(`Tamaño de texto: ${labels[sel.value] || sel.value.toUpperCase()}`);
+    }
+  } catch (err) {
+    console.error('Error guardando tamaño de texto:', err);
+    showToast('No se pudo guardar el tamaño de texto');
+  }
+}
+
+async function toggleWideModeDefault() {
+  const toggle = document.getElementById('wideModeToggle');
+  if (!toggle) return;
+  const isChecked = toggle.checked;
+  currentConfig.wide_mode = isChecked;
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ wide_mode: isChecked })
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      currentConfig = updated;
+    }
+    showToast(isChecked ? 'Ancho completo por defecto: ACTIVADO' : 'Ancho completo por defecto: DESACTIVADO');
+  } catch (err) {
+    console.error('Error guardando modo ancho:', err);
+    showToast('No se pudo guardar el modo de ancho');
+  }
+}
+
 async function toggleAutoCleanup() {
   const isChecked = document.getElementById('autoCleanupToggle').checked;
   currentConfig.auto_cleanup_enabled = isChecked;
@@ -630,12 +686,16 @@ async function performConversion() {
 
   const readCodeToggle = document.getElementById('readCodeAloudToggle');
   const tocLevelSelect = document.getElementById('tocMaxLevelSelect');
+  const fontSizeSelect = document.getElementById('outputFontSizeSelect');
+  const wideModeToggle = document.getElementById('wideModeToggle');
   const parsedTocLevel = tocLevelSelect ? parseInt(tocLevelSelect.value, 10) : NaN;
   let payload = {
     custom_title: customTitle,
     auto_open: document.getElementById('autoOpenToggle').checked,
     read_code_aloud: readCodeToggle ? readCodeToggle.checked : !!currentConfig.read_code_aloud,
-    toc_max_level: Number.isFinite(parsedTocLevel) ? parsedTocLevel : (currentConfig.toc_max_level ?? 4)
+    toc_max_level: Number.isFinite(parsedTocLevel) ? parsedTocLevel : (currentConfig.toc_max_level ?? 4),
+    output_font_size: fontSizeSelect ? fontSizeSelect.value : (currentConfig.output_font_size || 'md'),
+    wide_mode: wideModeToggle ? wideModeToggle.checked : !!currentConfig.wide_mode
   };
 
   if (activeTab === 'file') {

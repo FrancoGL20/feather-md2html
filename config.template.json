@@ -4,6 +4,8 @@
   "close_on_convert": false,
   "read_code_aloud": false,
   "toc_max_level": 4,
+  "output_font_size": "md",
+  "wide_mode": false,
   "system_tray_enabled": true,
   "close_to_tray": true,
   "first_tray_notification_shown": false,

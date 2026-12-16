@@ -27,7 +27,11 @@ from md2html.core.services.catalog_service import (
     delete_document_from_library,
     generate_index_html,
 )
-from md2html.core.services.conversion_service import convert_and_update_library
+from md2html.core.services.conversion_service import (
+    DEFAULT_FONT_SIZE,
+    convert_and_update_library,
+    normalize_font_size,
+)
 from md2html.core.services.retention_service import (
     DEFAULT_CLEANUP_MARGIN_MB,
     DEFAULT_MAX_LIBRARY_SIZE_MB,
@@ -330,6 +334,10 @@ def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None
         config["read_code_aloud"] = bool(payload["read_code_aloud"])
     if "toc_max_level" in payload:
         config["toc_max_level"] = normalize_toc_max_level(payload["toc_max_level"])
+    if "output_font_size" in payload:
+        config["output_font_size"] = normalize_font_size(payload["output_font_size"])
+    if "wide_mode" in payload:
+        config["wide_mode"] = bool(payload["wide_mode"])
     if "system_tray_enabled" in payload:
         config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
     if "close_to_tray" in payload:
@@ -425,6 +433,10 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
     toc_max_level = normalize_toc_max_level(
         payload.get("toc_max_level", config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL))
     )
+    output_font_size = normalize_font_size(
+        payload.get("output_font_size", config.get("output_font_size", DEFAULT_FONT_SIZE))
+    )
+    wide_mode = bool(payload.get("wide_mode", config.get("wide_mode", False)))
 
     md_content = ""
     input_file = payload.get("file_path")
@@ -457,6 +469,8 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             input_file_path=input_file,
             read_code_aloud=read_code_aloud,
             toc_max_level=toc_max_level,
+            output_font_size=output_font_size,
+            wide_mode=wide_mode,
         )
         rt.add_recent_conversion(res)
 
