@@ -18,7 +18,7 @@ import threading
 import time
 import traceback
 import types
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 import webbrowser
 
 # Configure stdout for UTF-8 on Windows (safe for pythonw where stdout is None)
@@ -91,6 +91,11 @@ def get_or_create_config() -> Dict[str, Any]:
 def save_config(config: Dict[str, Any]) -> None:
     """Persists configuration dictionary to CONFIG_FILE."""
     _config_repo.save_config(config)
+
+
+def update_config(updater: Callable[[Dict[str, Any]], Optional[bool]]) -> Dict[str, Any]:
+    """Atomically loads, updates, and persists configuration under the repository lock."""
+    return _config_repo.update_config(updater)
 
 
 def add_recent_conversion(doc_info: Dict[str, Any]) -> None:

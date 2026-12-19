@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 import traceback
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 import webbrowser
 
@@ -50,6 +50,16 @@ _MIME_TYPES: Dict[str, str] = {
     ".ico": "image/x-icon",
     ".svg": "image/svg+xml",
 }
+
+
+def _persist_recents_only(rt: Any, mutated_cfg: Dict[str, Any]) -> None:
+    """Atomically persists only recent_conversions without clobbering concurrent user settings."""
+    new_recents = list(mutated_cfg.get("recent_conversions", []))
+
+    def _apply(latest: Dict[str, Any]) -> None:
+        latest["recent_conversions"] = new_recents
+
+    rt.update_config(_apply)
 
 
 class AppRequestHandler(BaseHTTPRequestHandler):
@@ -255,7 +265,19 @@ def _handle_post_shutdown(req: AppRequestHandler, payload: Dict[str, Any]) -> No
         log_debug(
             "Petición /api/shutdown con reason='window_unload'. Modo bandeja activo: preservando servidor."
         )
-        if rt.tray_instance and not cfg.get("first_tray_notification_shown", False):
+        should_show_balloon = False
+        if rt.tray_instance:
+            def _claim_first_notification(latest: Dict[str, Any]) -> Optional[bool]:
+                nonlocal should_show_balloon
+                if latest.get("first_tray_notification_shown", False):
+                    return False
+                latest["first_tray_notification_shown"] = True
+                should_show_balloon = True
+                return True
+
+            rt.update_config(_claim_first_notification)
+
+        if should_show_balloon and rt.tray_instance:
             try:
                 rt.tray_instance.show_balloon(
                     title="Markdown to HTML",
@@ -263,8 +285,6 @@ def _handle_post_shutdown(req: AppRequestHandler, payload: Dict[str, Any]) -> No
                 )
             except Exception:
                 pass
-            cfg["first_tray_notification_shown"] = True
-            rt.save_config(cfg)
         req.send_json({"status": "tray_preserved"})
         return
 
@@ -317,47 +337,52 @@ def _handle_post_adjust_window(req: AppRequestHandler, payload: Dict[str, Any]) 
 @router.post("/api/config")
 def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None:
     rt = req._rt
-    config = rt.get_or_create_config()
+    validated_root_dir: Optional[str] = None
     if "root_dir" in payload and payload["root_dir"]:
         new_root = Path(payload["root_dir"]).resolve()
         try:
             new_root.mkdir(parents=True, exist_ok=True)
-            config["root_dir"] = str(new_root)
+            validated_root_dir = str(new_root)
         except Exception as e:
             req.send_json({"error": f"No se pudo crear la carpeta: {e}"}, status=400)
             return
-    if "auto_open" in payload:
-        config["auto_open"] = bool(payload["auto_open"])
-    if "close_on_convert" in payload:
-        config["close_on_convert"] = bool(payload["close_on_convert"])
-    if "read_code_aloud" in payload:
-        config["read_code_aloud"] = bool(payload["read_code_aloud"])
-    if "toc_max_level" in payload:
-        config["toc_max_level"] = normalize_toc_max_level(payload["toc_max_level"])
-    if "output_font_size" in payload:
-        config["output_font_size"] = normalize_font_size(payload["output_font_size"])
-    if "wide_mode" in payload:
-        config["wide_mode"] = bool(payload["wide_mode"])
-    if "system_tray_enabled" in payload:
-        config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
-    if "close_to_tray" in payload:
-        config["close_to_tray"] = bool(payload["close_to_tray"])
-    if "auto_cleanup_enabled" in payload:
-        config["auto_cleanup_enabled"] = bool(payload["auto_cleanup_enabled"])
-    if "max_library_size_mb" in payload or "cleanup_margin_mb" in payload:
-        safe_max_mb, safe_margin_mb = normalize_retention_settings(
-            payload.get(
-                "max_library_size_mb",
-                config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
-            ),
-            payload.get(
-                "cleanup_margin_mb",
-                config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
-            ),
-        )
-        config["max_library_size_mb"] = safe_max_mb
-        config["cleanup_margin_mb"] = safe_margin_mb
-    rt.save_config(config)
+
+    def _apply_updates(config: Dict[str, Any]) -> None:
+        if validated_root_dir is not None:
+            config["root_dir"] = validated_root_dir
+        if "auto_open" in payload:
+            config["auto_open"] = bool(payload["auto_open"])
+        if "close_on_convert" in payload:
+            config["close_on_convert"] = bool(payload["close_on_convert"])
+        if "read_code_aloud" in payload:
+            config["read_code_aloud"] = bool(payload["read_code_aloud"])
+        if "toc_max_level" in payload:
+            config["toc_max_level"] = normalize_toc_max_level(payload["toc_max_level"])
+        if "output_font_size" in payload:
+            config["output_font_size"] = normalize_font_size(payload["output_font_size"])
+        if "wide_mode" in payload:
+            config["wide_mode"] = bool(payload["wide_mode"])
+        if "system_tray_enabled" in payload:
+            config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
+        if "close_to_tray" in payload:
+            config["close_to_tray"] = bool(payload["close_to_tray"])
+        if "auto_cleanup_enabled" in payload:
+            config["auto_cleanup_enabled"] = bool(payload["auto_cleanup_enabled"])
+        if "max_library_size_mb" in payload or "cleanup_margin_mb" in payload:
+            safe_max_mb, safe_margin_mb = normalize_retention_settings(
+                payload.get(
+                    "max_library_size_mb",
+                    config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
+                ),
+                payload.get(
+                    "cleanup_margin_mb",
+                    config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
+                ),
+            )
+            config["max_library_size_mb"] = safe_max_mb
+            config["cleanup_margin_mb"] = safe_margin_mb
+
+    config = rt.update_config(_apply_updates)
     req.send_json(config)
 
 
@@ -380,7 +405,7 @@ def _handle_post_cleanup_library(req: AppRequestHandler, payload: Dict[str, Any]
         margin_mb=margin_mb,
         dry_run=dry_run,
         config=config,
-        save_config_fn=rt.save_config,
+        save_config_fn=lambda c: _persist_recents_only(rt, c),
         regenerate_catalog=True,
         log_fn=log_debug,
     )
@@ -402,8 +427,7 @@ def _handle_post_browse_folder(req: AppRequestHandler, _payload: Dict[str, Any])
     if chosen:
         chosen_p = Path(chosen).resolve()
         chosen_p.mkdir(parents=True, exist_ok=True)
-        config["root_dir"] = str(chosen_p)
-        rt.save_config(config)
+        rt.update_config(lambda latest: latest.__setitem__("root_dir", str(chosen_p)))
         log_debug(f"POST /api/browse-folder: nueva ruta raíz '{chosen_p}'")
         req.send_json({"chosen_path": str(chosen_p)})
     else:
@@ -483,7 +507,7 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
                 protected_filenames={res["filename"]},
                 dry_run=False,
                 config=updated_cfg,
-                save_config_fn=rt.save_config,
+                save_config_fn=lambda c: _persist_recents_only(rt, c),
                 regenerate_catalog=True,
                 log_fn=log_debug,
             )
@@ -568,6 +592,6 @@ def _handle_post_delete_document(req: AppRequestHandler, payload: Dict[str, Any]
         filename=filename,
         file_path_str=file_path_str,
         config=config,
-        save_config_fn=rt.save_config,
+        save_config_fn=lambda c: _persist_recents_only(rt, c),
     )
     req.send_json(response_body, status=status_code)

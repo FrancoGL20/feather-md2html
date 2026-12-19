@@ -6,3 +6,5 @@ debug_log.txt
 crash_native.txt
 tmp/
 config.json
+config.json.bak
+.config.json.*.tmp

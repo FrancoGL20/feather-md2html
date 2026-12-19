@@ -6,12 +6,18 @@ Manages config.json persistence, template initialization, ghost file pruning,
 and automatic discovery of pre-existing HTML documents in the library root.
 """
 
+import copy
 import json
+import os
+import tempfile
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from md2html.adapters.storage.index_cache import extract_title_from_html
+from md2html.adapters.storage.logger import log_debug
 from md2html.core.compiler.markdown_parser import (
     DEFAULT_TOC_MAX_LEVEL,
     normalize_toc_max_level,
@@ -31,9 +37,91 @@ DEFAULT_CONFIG_FILE = PROJECT_ROOT / "config.json"
 DEFAULT_TEMPLATE_FILE = PROJECT_ROOT / "config.template.json"
 DEFAULT_LIBRARY_ROOT = Path.home() / "Downloads" / "Markdown_HTML_Library"
 
+_IO_RETRY_ATTEMPTS = 6
+_IO_RETRY_BASE_DELAY = 0.02
+
+
+def _backup_path_for(config_file: Path) -> Path:
+    """Returns the rolling backup file path alongside config_file."""
+    return config_file.with_name(f"{config_file.name}.bak")
+
+
+def _replace_with_retry(src: Path, dst: Path) -> None:
+    """Atomically replaces dst with src, retrying briefly on transient Windows file locks."""
+    last_err: Optional[Exception] = None
+    for attempt in range(_IO_RETRY_ATTEMPTS):
+        try:
+            os.replace(src, dst)
+            return
+        except (PermissionError, OSError) as exc:
+            last_err = exc
+            if attempt < _IO_RETRY_ATTEMPTS - 1:
+                time.sleep(_IO_RETRY_BASE_DELAY * (attempt + 1))
+    if last_err is not None:
+        raise last_err
+
+
+def _atomic_write_json(target: Path, data: Dict[str, Any]) -> None:
+    """Writes JSON to a temp file in the same directory and atomically replaces target."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.",
+        suffix=".tmp",
+        dir=str(target.parent),
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
+        _replace_with_retry(tmp_path, target)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _read_json_dict_with_retry(path: Path) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """
+    Reads a JSON object from disk with bounded retries for transient Windows locks.
+    Returns (data, error_kind) where error_kind is None, 'missing', 'corrupt', or 'io_error'.
+    """
+    last_err: Optional[Exception] = None
+    for attempt in range(_IO_RETRY_ATTEMPTS):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if not isinstance(loaded, dict):
+                log_debug(
+                    f"Aviso: '{path.name}' no contiene un objeto JSON válido "
+                    f"(tipo={type(loaded).__name__})."
+                )
+                return None, "corrupt"
+            return loaded, None
+        except FileNotFoundError:
+            return None, "missing"
+        except json.JSONDecodeError as exc:
+            log_debug(f"Aviso: Error JSON leyendo '{path.name}': {exc}")
+            return None, "corrupt"
+        except (PermissionError, OSError) as exc:
+            last_err = exc
+            if attempt < _IO_RETRY_ATTEMPTS - 1:
+                time.sleep(_IO_RETRY_BASE_DELAY * (attempt + 1))
+
+    log_debug(
+        f"Aviso: Error de E/S leyendo '{path.name}' tras {_IO_RETRY_ATTEMPTS} intentos: {last_err}"
+    )
+    return None, "io_error"
+
 
 class JsonConfigRepository:
-    """Manages reading, validating, and saving application configuration."""
+    """Manages thread-safe, atomic reading, validation, backup, and saving of config.json."""
 
     def __init__(
         self,
@@ -46,163 +134,260 @@ class JsonConfigRepository:
         self._get_template_file = template_file_getter
         self._get_default_root = default_root_getter
         self._index_generator = index_generator
+        self._lock = threading.RLock()
+        self._last_known_good: Dict[str, Dict[str, Any]] = {}
+
+    def _cache_key(self, config_file: Path) -> str:
+        try:
+            return str(config_file.resolve())
+        except Exception:
+            return str(config_file)
+
+    def _load_backup_data(self, config_file: Path) -> Optional[Dict[str, Any]]:
+        bak_path = _backup_path_for(config_file)
+        if not bak_path.exists():
+            return None
+        bak_data, bak_err = _read_json_dict_with_retry(bak_path)
+        if bak_err is None and bak_data is not None:
+            return bak_data
+        return None
 
     def get_or_create_config(self) -> Dict[str, Any]:
         """Loads config.json, initializes from template if absent, and synchronizes disk history."""
-        config_file = self._get_config_file()
-        template_file = self._get_template_file()
-        default_root = self._get_default_root()
+        with self._lock:
+            config_file = self._get_config_file()
+            template_file = self._get_template_file()
+            default_root = self._get_default_root()
+            cache_key = self._cache_key(config_file)
 
-        config: Dict[str, Any] = {
-            "root_dir": str(default_root),
-            "auto_open": True,
-            "close_on_convert": False,
-            "read_code_aloud": False,
-            "toc_max_level": DEFAULT_TOC_MAX_LEVEL,
-            "output_font_size": DEFAULT_FONT_SIZE,
-            "wide_mode": False,
-            "system_tray_enabled": True,
-            "close_to_tray": True,
-            "first_tray_notification_shown": False,
-            "auto_cleanup_enabled": False,
-            "max_library_size_mb": DEFAULT_MAX_LIBRARY_SIZE_MB,
-            "cleanup_margin_mb": DEFAULT_CLEANUP_MARGIN_MB,
-            "recent_conversions": [],
-        }
+            config: Dict[str, Any] = {
+                "root_dir": str(default_root),
+                "auto_open": True,
+                "close_on_convert": False,
+                "read_code_aloud": False,
+                "toc_max_level": DEFAULT_TOC_MAX_LEVEL,
+                "output_font_size": DEFAULT_FONT_SIZE,
+                "wide_mode": False,
+                "system_tray_enabled": True,
+                "close_to_tray": True,
+                "first_tray_notification_shown": False,
+                "auto_cleanup_enabled": False,
+                "max_library_size_mb": DEFAULT_MAX_LIBRARY_SIZE_MB,
+                "cleanup_margin_mb": DEFAULT_CLEANUP_MARGIN_MB,
+                "recent_conversions": [],
+            }
 
-        if not config_file.exists() and template_file.exists():
-            try:
-                with open(template_file, "r", encoding="utf-8") as f:
-                    template_data = json.load(f)
-                    config.update(template_data)
-            except Exception:
-                pass
+            existed_before = config_file.exists()
+            raw_loaded: Optional[Dict[str, Any]] = None
+            recovered_from_corruption = False
+            can_persist = True
 
-        if config_file.exists():
-            try:
-                with open(config_file, "r", encoding="utf-8") as f:
-                    loaded = json.load(f)
+            if not existed_before and template_file.exists():
+                tpl_data, tpl_err = _read_json_dict_with_retry(template_file)
+                if tpl_err is None and tpl_data is not None:
+                    config.update(tpl_data)
+
+            if existed_before:
+                loaded, err_kind = _read_json_dict_with_retry(config_file)
+                if err_kind is None and loaded is not None:
+                    raw_loaded = copy.deepcopy(loaded)
                     config.update(loaded)
-            except Exception as e:
-                print(f"Aviso: Error leyendo config.json, usando valores predeterminados: {e}")
-
-        config["auto_cleanup_enabled"] = bool(config.get("auto_cleanup_enabled", False))
-        config["toc_max_level"] = normalize_toc_max_level(
-            config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL)
-        )
-        config["output_font_size"] = normalize_font_size(
-            config.get("output_font_size", DEFAULT_FONT_SIZE)
-        )
-        config["wide_mode"] = bool(config.get("wide_mode", False))
-        safe_max_mb, safe_margin_mb = normalize_retention_settings(
-            config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
-            config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
-        )
-        config["max_library_size_mb"] = safe_max_mb
-        config["cleanup_margin_mb"] = safe_margin_mb
-
-        root_path = Path(config.get("root_dir") or default_root)
-        try:
-            root_path.mkdir(parents=True, exist_ok=True)
-            config["root_dir"] = str(root_path.resolve())
-        except Exception as e:
-            print(f"Error verificando ruta raíz '{root_path}', recurriendo a default: {e}")
-            default_root.mkdir(parents=True, exist_ok=True)
-            config["root_dir"] = str(default_root.resolve())
-            root_path = default_root
-
-        # Prune ghost entries whose physical HTML files no longer exist on disk
-        raw_recents = config.get("recent_conversions", [])
-        valid_recents = []
-        known_paths = set()
-        for item in raw_recents:
-            fp_str = item.get("file_path")
-            if fp_str:
-                fp = Path(fp_str)
-                if fp.is_file():
-                    valid_recents.append(item)
-                    try:
-                        known_paths.add(str(fp.resolve()).lower())
-                    except Exception:
-                        pass
-
-        # Discover untracked HTML documents in root_dir (sorted newest first, capped at 10)
-        untracked_items = []
-        if root_path.exists() and root_path.is_dir():
-            candidates = []
-            for f in root_path.glob("*.html"):
-                if f.name.lower() in ("index.html", "latest.html"):
-                    continue
-                try:
-                    resolved_f = str(f.resolve()).lower()
-                    if resolved_f not in known_paths:
-                        candidates.append((f, f.stat().st_mtime))
-                except Exception:
-                    continue
-
-            if candidates:
-                candidates.sort(key=lambda x: x[1], reverse=True)
-                for f, mtime in candidates[:10]:
-                    try:
-                        dt = datetime.fromtimestamp(mtime)
-                        doc_title = extract_title_from_html(f)
-                        untracked_items.append(
-                            {
-                                "item": {
-                                    "title": doc_title,
-                                    "filename": f.name,
-                                    "file_url": f"file:///{f.resolve().as_posix()}",
-                                    "file_path": str(f.resolve()),
-                                    "timestamp": dt.strftime("%d/%m/%Y %I:%M %p"),
-                                },
-                                "mtime": mtime,
-                            }
+                elif err_kind == "missing":
+                    existed_before = False
+                    if template_file.exists():
+                        tpl_data, tpl_err = _read_json_dict_with_retry(template_file)
+                        if tpl_err is None and tpl_data is not None:
+                            config.update(tpl_data)
+                elif err_kind == "io_error":
+                    # Never overwrite config.json when an OS/antivirus lock prevented reading it.
+                    can_persist = False
+                    bak_data = self._load_backup_data(config_file)
+                    if bak_data is not None:
+                        config.update(bak_data)
+                        log_debug(
+                            "Aviso: config.json bloqueado temporalmente; usando respaldo sin sobrescribir."
                         )
+                    elif cache_key in self._last_known_good:
+                        config.update(copy.deepcopy(self._last_known_good[cache_key]))
+                        log_debug(
+                            "Aviso: config.json bloqueado temporalmente; usando copia en memoria sin sobrescribir."
+                        )
+                    else:
+                        log_debug(
+                            "Aviso: config.json bloqueado temporalmente; usando valores predeterminados sin sobrescribir."
+                        )
+                elif err_kind == "corrupt":
+                    recovered_from_corruption = True
+                    log_debug(
+                        "Aviso: config.json corrupto o ilegible, intentando recuperar respaldo..."
+                    )
+                    bak_data = self._load_backup_data(config_file)
+                    if bak_data is not None:
+                        config.update(bak_data)
+                        log_debug("Configuración recuperada exitosamente desde config.json.bak.")
+                    else:
+                        log_debug(
+                            "Aviso: No hay respaldo válido para config.json; usando valores predeterminados."
+                        )
+
+            config["auto_cleanup_enabled"] = bool(config.get("auto_cleanup_enabled", False))
+            config["toc_max_level"] = normalize_toc_max_level(
+                config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL)
+            )
+            config["output_font_size"] = normalize_font_size(
+                config.get("output_font_size", DEFAULT_FONT_SIZE)
+            )
+            config["wide_mode"] = bool(config.get("wide_mode", False))
+            safe_max_mb, safe_margin_mb = normalize_retention_settings(
+                config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
+                config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
+            )
+            config["max_library_size_mb"] = safe_max_mb
+            config["cleanup_margin_mb"] = safe_margin_mb
+
+            root_path = Path(config.get("root_dir") or default_root)
+            try:
+                root_path.mkdir(parents=True, exist_ok=True)
+                config["root_dir"] = str(root_path.resolve())
+            except Exception as e:
+                log_debug(f"Error verificando ruta raíz '{root_path}', recurriendo a default: {e}")
+                default_root.mkdir(parents=True, exist_ok=True)
+                config["root_dir"] = str(default_root.resolve())
+                root_path = default_root
+
+            # Prune ghost entries whose physical HTML files no longer exist on disk
+            raw_recents = config.get("recent_conversions", [])
+            if not isinstance(raw_recents, list):
+                raw_recents = []
+            valid_recents = []
+            known_paths = set()
+            for item in raw_recents:
+                if not isinstance(item, dict):
+                    continue
+                fp_str = item.get("file_path")
+                if fp_str:
+                    fp = Path(fp_str)
+                    if fp.is_file():
+                        valid_recents.append(item)
+                        try:
+                            known_paths.add(str(fp.resolve()).lower())
+                        except Exception:
+                            pass
+
+            # Discover untracked HTML documents in root_dir (sorted newest first, capped at 10)
+            untracked_items = []
+            if root_path.exists() and root_path.is_dir():
+                candidates = []
+                for f in root_path.glob("*.html"):
+                    if f.name.lower() in ("index.html", "latest.html"):
+                        continue
+                    try:
+                        resolved_f = str(f.resolve()).lower()
+                        if resolved_f not in known_paths:
+                            candidates.append((f, f.stat().st_mtime))
                     except Exception:
                         continue
 
-        if untracked_items:
-            untracked_items.sort(key=lambda x: x["mtime"], reverse=True)
-            untracked_list = [entry["item"] for entry in untracked_items]
-            if not valid_recents:
-                valid_recents = untracked_list
-            else:
-                valid_recents.extend(untracked_list)
+                if candidates:
+                    candidates.sort(key=lambda x: x[1], reverse=True)
+                    for f, mtime in candidates[:10]:
+                        try:
+                            dt = datetime.fromtimestamp(mtime)
+                            doc_title = extract_title_from_html(f)
+                            untracked_items.append(
+                                {
+                                    "item": {
+                                        "title": doc_title,
+                                        "filename": f.name,
+                                        "file_url": f"file:///{f.resolve().as_posix()}",
+                                        "file_path": str(f.resolve()),
+                                        "timestamp": dt.strftime("%d/%m/%Y %I:%M %p"),
+                                    },
+                                    "mtime": mtime,
+                                }
+                            )
+                        except Exception:
+                            continue
 
-        config["recent_conversions"] = valid_recents[:10]
-        self.save_config(config)
+            if untracked_items:
+                untracked_items.sort(key=lambda x: x["mtime"], reverse=True)
+                untracked_list = [entry["item"] for entry in untracked_items]
+                if not valid_recents:
+                    valid_recents = untracked_list
+                else:
+                    valid_recents.extend(untracked_list)
 
-        if self._index_generator:
-            try:
-                self._index_generator(root_path)
-            except Exception:
-                pass
+            config["recent_conversions"] = valid_recents[:10]
 
-        return config
+            needs_save = (
+                (not existed_before)
+                or recovered_from_corruption
+                or (raw_loaded != config)
+            )
+
+            if can_persist and needs_save:
+                self.save_config(config)
+            elif can_persist and raw_loaded is not None:
+                self._last_known_good[cache_key] = copy.deepcopy(config)
+                bak_path = _backup_path_for(config_file)
+                if not bak_path.exists():
+                    try:
+                        _atomic_write_json(bak_path, config)
+                    except Exception as e:
+                        log_debug(f"Aviso creando respaldo inicial config.json.bak: {e}")
+
+            if self._index_generator and (needs_save or not (root_path / "index.html").exists()):
+                try:
+                    self._index_generator(root_path)
+                except Exception:
+                    pass
+
+            return copy.deepcopy(config)
 
     def save_config(self, config: Dict[str, Any]) -> None:
-        """Persists the configuration dictionary to config.json."""
-        config_file = self._get_config_file()
-        try:
-            with open(config_file, "w", encoding="utf-8") as f:
-                json.dump(config, f, indent=2, ensure_ascii=False)
-        except Exception as e:
-            print(f"Error guardando config.json: {e}")
+        """Atomically persists config.json and updates the rolling backup."""
+        with self._lock:
+            config_file = self._get_config_file()
+            cache_key = self._cache_key(config_file)
+            try:
+                _atomic_write_json(config_file, config)
+                self._last_known_good[cache_key] = copy.deepcopy(config)
+            except Exception as e:
+                log_debug(f"Error guardando config.json: {e}")
+                return
+
+            try:
+                _atomic_write_json(_backup_path_for(config_file), config)
+            except Exception as e:
+                log_debug(f"Aviso actualizando respaldo config.json.bak: {e}")
+
+    def update_config(
+        self, updater: Callable[[Dict[str, Any]], Optional[bool]]
+    ) -> Dict[str, Any]:
+        """Atomically loads, mutates, and persists config.json under self._lock."""
+        with self._lock:
+            config = self.get_or_create_config()
+            should_save = updater(config)
+            if should_save is not False:
+                self.save_config(config)
+            return copy.deepcopy(config)
 
     def add_recent_conversion(self, doc_info: Dict[str, Any]) -> None:
         """Prepends a converted document to recent_conversions without duplicates (max 10)."""
-        config = self.get_or_create_config()
-        recents = config.get("recent_conversions", [])
-        recents = [r for r in recents if r.get("filename") != doc_info.get("filename")]
-        recents.insert(
-            0,
-            {
-                "title": doc_info.get("title"),
-                "filename": doc_info.get("filename"),
-                "file_url": doc_info.get("file_url"),
-                "file_path": doc_info.get("file_path"),
-                "timestamp": doc_info.get("timestamp"),
-            },
-        )
-        config["recent_conversions"] = recents[:10]
-        self.save_config(config)
+
+        def _prepend(config: Dict[str, Any]) -> None:
+            recents = config.get("recent_conversions", [])
+            recents = [r for r in recents if r.get("filename") != doc_info.get("filename")]
+            recents.insert(
+                0,
+                {
+                    "title": doc_info.get("title"),
+                    "filename": doc_info.get("filename"),
+                    "file_url": doc_info.get("file_url"),
+                    "file_path": doc_info.get("file_path"),
+                    "timestamp": doc_info.get("timestamp"),
+                },
+            )
+            config["recent_conversions"] = recents[:10]
+
+        self.update_config(_prepend)

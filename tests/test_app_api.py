@@ -459,6 +459,101 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn("RECONNECT_GRACE_MS", js)
         self.assertIn("e.persisted", js)
 
+    def test_ui_shutdown_is_deduplicated(self):
+        """notifyShutdown debe deduplicar beforeunload+pagehide y serializar saves de preferencias."""
+        js = (app.UI_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn("shutdownNotified", js)
+        self.assertIn("postConfigPatch", js)
+
+    def test_concurrent_window_unload_shutdown_preserves_config_and_single_balloon(self):
+        """Reproduce el race de doble /api/shutdown al cerrar: preserva config y emite 1 solo globo."""
+        from unittest.mock import MagicMock
+
+        cfg = app.get_or_create_config()
+        cfg["system_tray_enabled"] = True
+        cfg["close_to_tray"] = True
+        cfg["first_tray_notification_shown"] = False
+        cfg["close_on_convert"] = True
+        cfg["output_font_size"] = "sm"
+        app.save_config(cfg)
+
+        orig_tray = app.tray_instance
+        tray_mock = MagicMock()
+        app.tray_instance = tray_mock
+
+        request_count = 10
+        barrier = threading.Barrier(request_count)
+        results = []
+        results_lock = threading.Lock()
+
+        def send_unload() -> None:
+            barrier.wait(timeout=5)
+            status, _, data = self._http_post_json("/api/shutdown", {"reason": "window_unload"})
+            with results_lock:
+                results.append((status, data))
+
+        try:
+            threads = [threading.Thread(target=send_unload) for _ in range(request_count)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=15)
+        finally:
+            app.tray_instance = orig_tray
+
+        self.assertEqual(len(results), request_count)
+        for status, data in results:
+            self.assertEqual(status, 200)
+            self.assertEqual(data.get("status"), "tray_preserved")
+
+        self.assertEqual(
+            tray_mock.show_balloon.call_count,
+            1,
+            "La notificación inicial en globo debe mostrarse exactamente una vez",
+        )
+
+        _, _, body = self._http_get("/api/config")
+        api_cfg = json.loads(body.decode("utf-8"))
+        self.assertTrue(api_cfg.get("close_on_convert"))
+        self.assertEqual(api_cfg.get("output_font_size"), "sm")
+        self.assertTrue(api_cfg.get("first_tray_notification_shown"))
+
+        disk_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertTrue(disk_cfg.get("close_on_convert"))
+        self.assertEqual(disk_cfg.get("output_font_size"), "sm")
+        self.assertTrue(disk_cfg.get("first_tray_notification_shown"))
+
+    def test_concurrent_post_config_updates_do_not_lose_settings(self):
+        """Múltiples POST /api/config concurrentes sobre claves distintas no deben pisarse."""
+        patches = [
+            {"close_on_convert": True},
+            {"output_font_size": "sm"},
+            {"wide_mode": True},
+            {"toc_max_level": 6},
+        ]
+        barrier = threading.Barrier(len(patches))
+        statuses = []
+        statuses_lock = threading.Lock()
+
+        def send_patch(payload: dict) -> None:
+            barrier.wait(timeout=5)
+            status, _, _ = self._http_post_json("/api/config", payload)
+            with statuses_lock:
+                statuses.append(status)
+
+        threads = [threading.Thread(target=send_patch, args=(p,)) for p in patches]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=15)
+
+        self.assertEqual(statuses, [200] * len(patches))
+        disk_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertTrue(disk_cfg.get("close_on_convert"))
+        self.assertEqual(disk_cfg.get("output_font_size"), "sm")
+        self.assertTrue(disk_cfg.get("wide_mode"))
+        self.assertEqual(disk_cfg.get("toc_max_level"), 6)
+
     def test_app_request_handler_resolves_shared_lifecycle(self):
         """Valida que AppRequestHandler._rt resuelva al módulo y ciclo de vida compartido."""
         from md2html.adapters.http.handlers import AppRequestHandler

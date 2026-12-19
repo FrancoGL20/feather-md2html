@@ -76,7 +76,7 @@ echo [2/3] Copiando archivos de la aplicacion...
 if not exist "%TARGET_DIR%" mkdir "%TARGET_DIR%"
 
 rem Copiar archivos excluyendo temporales, git y logs
-robocopy "%SOURCE_DIR%" "%TARGET_DIR%" /E /XD .git __pycache__ test_output_library tmp /XF *.pyc debug_log.txt config.json >nul
+robocopy "%SOURCE_DIR%" "%TARGET_DIR%" /E /XD .git __pycache__ test_output_library tmp /XF *.pyc debug_log.txt config.json config.json.bak >nul
 if %errorlevel% gtr 7 (
     echo [ERROR] No se pudieron copiar todos los archivos a %TARGET_DIR%.
     pause
