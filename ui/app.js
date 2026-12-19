@@ -14,6 +14,11 @@ let currentLibraryStats = { doc_count: 0, total_bytes: 0, total_mb: 0, total_siz
 let activeTab = 'text';
 let selectedFilePath = '';
 let lastGeneratedResult = null;
+let configMutationSeq = 0;
+let pendingConfigSaves = 0;
+let configSaveQueue = Promise.resolve();
+let loadConfigInFlight = null;
+let shutdownNotified = false;
 
 function showToast(msg) {
   const t = document.getElementById('toast');
@@ -64,51 +69,95 @@ function renderRootDir(rootDir) {
   }
 }
 
-async function loadConfig() {
-  try {
-    const res = await fetchWithRetry('/api/config');
-    const data = await res.json();
-    currentConfig = data;
-    renderRootDir(data.root_dir);
-    document.getElementById('autoOpenToggle').checked = !!data.auto_open;
-    const closeToggle = document.getElementById('closeOnConvertToggle');
-    if (closeToggle) {
-      closeToggle.checked = !!data.close_on_convert;
-    }
-    const readCodeToggle = document.getElementById('readCodeAloudToggle');
-    if (readCodeToggle) {
-      readCodeToggle.checked = !!data.read_code_aloud;
-    }
-    const tocLevelSelect = document.getElementById('tocMaxLevelSelect');
-    if (tocLevelSelect && document.activeElement !== tocLevelSelect) {
-      tocLevelSelect.value = String(data.toc_max_level ?? 4);
-    }
-    const fontSizeSelect = document.getElementById('outputFontSizeSelect');
-    if (fontSizeSelect && document.activeElement !== fontSizeSelect) {
-      fontSizeSelect.value = String(data.output_font_size || 'md');
-    }
-    const wideModeToggle = document.getElementById('wideModeToggle');
-    if (wideModeToggle) {
-      wideModeToggle.checked = !!data.wide_mode;
-    }
-    const autoCleanupToggle = document.getElementById('autoCleanupToggle');
-    if (autoCleanupToggle) {
-      autoCleanupToggle.checked = !!data.auto_cleanup_enabled;
-    }
-    const maxSizeInput = document.getElementById('maxSizeMbInput');
-    if (maxSizeInput && document.activeElement !== maxSizeInput) {
-      maxSizeInput.value = data.max_library_size_mb ?? 100;
-    }
-    const marginInput = document.getElementById('cleanupMarginMbInput');
-    if (marginInput && document.activeElement !== marginInput) {
-      marginInput.value = data.cleanup_margin_mb ?? 5;
-    }
-    updateStorageHint();
-    renderRecentList(data.recent_conversions || []);
-    loadLibraryStats();
-  } catch (err) {
-    console.error('Error cargando configuración:', err);
+function applyConfigToControls(data) {
+  currentConfig = data;
+  renderRootDir(data.root_dir);
+  document.getElementById('autoOpenToggle').checked = !!data.auto_open;
+  const closeToggle = document.getElementById('closeOnConvertToggle');
+  if (closeToggle) {
+    closeToggle.checked = !!data.close_on_convert;
   }
+  const readCodeToggle = document.getElementById('readCodeAloudToggle');
+  if (readCodeToggle) {
+    readCodeToggle.checked = !!data.read_code_aloud;
+  }
+  const tocLevelSelect = document.getElementById('tocMaxLevelSelect');
+  if (tocLevelSelect && document.activeElement !== tocLevelSelect) {
+    tocLevelSelect.value = String(data.toc_max_level ?? 4);
+  }
+  const fontSizeSelect = document.getElementById('outputFontSizeSelect');
+  if (fontSizeSelect && document.activeElement !== fontSizeSelect) {
+    fontSizeSelect.value = String(data.output_font_size || 'md');
+  }
+  const wideModeToggle = document.getElementById('wideModeToggle');
+  if (wideModeToggle) {
+    wideModeToggle.checked = !!data.wide_mode;
+  }
+  const autoCleanupToggle = document.getElementById('autoCleanupToggle');
+  if (autoCleanupToggle) {
+    autoCleanupToggle.checked = !!data.auto_cleanup_enabled;
+  }
+  const maxSizeInput = document.getElementById('maxSizeMbInput');
+  if (maxSizeInput && document.activeElement !== maxSizeInput) {
+    maxSizeInput.value = data.max_library_size_mb ?? 100;
+  }
+  const marginInput = document.getElementById('cleanupMarginMbInput');
+  if (marginInput && document.activeElement !== marginInput) {
+    marginInput.value = data.cleanup_margin_mb ?? 5;
+  }
+  updateStorageHint();
+}
+
+function postConfigPatch(patch) {
+  configMutationSeq += 1;
+  pendingConfigSaves += 1;
+  const task = configSaveQueue.then(async () => {
+    try {
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const updated = await res.json();
+      currentConfig = updated;
+      return updated;
+    } finally {
+      pendingConfigSaves = Math.max(0, pendingConfigSaves - 1);
+    }
+  });
+  configSaveQueue = task.catch(() => {});
+  return task;
+}
+
+function loadConfig() {
+  if (loadConfigInFlight) {
+    return loadConfigInFlight;
+  }
+  const startSeq = configMutationSeq;
+  loadConfigInFlight = (async () => {
+    try {
+      const res = await fetchWithRetry('/api/config');
+      const data = await res.json();
+      if (pendingConfigSaves === 0 && configMutationSeq === startSeq) {
+        applyConfigToControls(data);
+      } else {
+        currentConfig = {
+          ...currentConfig,
+          recent_conversions: data.recent_conversions || currentConfig.recent_conversions || []
+        };
+      }
+      renderRecentList(data.recent_conversions || []);
+      loadLibraryStats();
+    } catch (err) {
+      console.error('Error cargando configuración:', err);
+    } finally {
+      loadConfigInFlight = null;
+    }
+  })();
+  return loadConfigInFlight;
 }
 
 async function loadLibraryStats() {
@@ -318,34 +367,37 @@ function switchTab(tab) {
 async function toggleAutoOpen() {
   const isChecked = document.getElementById('autoOpenToggle').checked;
   currentConfig.auto_open = isChecked;
-  await fetch('/api/config', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ auto_open: isChecked })
-  });
-  showToast(isChecked ? 'Abrir automáticamente: ACTIVADO' : 'Abrir automáticamente: DESACTIVADO');
+  try {
+    await postConfigPatch({ auto_open: isChecked });
+    showToast(isChecked ? 'Abrir automáticamente: ACTIVADO' : 'Abrir automáticamente: DESACTIVADO');
+  } catch (err) {
+    console.error('Error guardando apertura automática:', err);
+    showToast('No se pudo guardar la configuración de apertura automática');
+  }
 }
 
 async function toggleCloseOnConvert() {
   const isChecked = document.getElementById('closeOnConvertToggle').checked;
   currentConfig.close_on_convert = isChecked;
-  await fetch('/api/config', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ close_on_convert: isChecked })
-  });
-  showToast(isChecked ? 'Cerrar ventana al convertir: ACTIVADO' : 'Cerrar ventana al convertir: DESACTIVADO');
+  try {
+    await postConfigPatch({ close_on_convert: isChecked });
+    showToast(isChecked ? 'Cerrar ventana al convertir: ACTIVADO' : 'Cerrar ventana al convertir: DESACTIVADO');
+  } catch (err) {
+    console.error('Error guardando cierre al convertir:', err);
+    showToast('No se pudo guardar la configuración de cierre automático');
+  }
 }
 
 async function toggleReadCodeAloud() {
   const isChecked = document.getElementById('readCodeAloudToggle').checked;
   currentConfig.read_code_aloud = isChecked;
-  await fetch('/api/config', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ read_code_aloud: isChecked })
-  });
-  showToast(isChecked ? 'Hacer código legible al leer: ACTIVADO' : 'Hacer código legible al leer: DESACTIVADO');
+  try {
+    await postConfigPatch({ read_code_aloud: isChecked });
+    showToast(isChecked ? 'Hacer código legible al leer: ACTIVADO' : 'Hacer código legible al leer: DESACTIVADO');
+  } catch (err) {
+    console.error('Error guardando lectura de código:', err);
+    showToast('No se pudo guardar la configuración de lectura en voz alta');
+  }
 }
 
 async function saveTocMaxLevel() {
@@ -355,17 +407,9 @@ async function saveTocMaxLevel() {
   const safeLevel = Number.isFinite(levelVal) ? levelVal : 4;
   currentConfig.toc_max_level = safeLevel;
   try {
-    const res = await fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ toc_max_level: safeLevel })
-    });
-    if (res.ok) {
-      const updated = await res.json();
-      currentConfig = updated;
-      sel.value = String(updated.toc_max_level ?? safeLevel);
-      showToast(`Índice configurado: H1–H${sel.value}`);
-    }
+    const updated = await postConfigPatch({ toc_max_level: safeLevel });
+    sel.value = String(updated.toc_max_level ?? safeLevel);
+    showToast(`Índice configurado: H1–H${sel.value}`);
   } catch (err) {
     console.error('Error guardando niveles del índice:', err);
     showToast('No se pudo guardar la configuración del índice');
@@ -378,18 +422,10 @@ async function saveOutputFontSize() {
   const sizeVal = sel.value || 'md';
   currentConfig.output_font_size = sizeVal;
   try {
-    const res = await fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ output_font_size: sizeVal })
-    });
-    if (res.ok) {
-      const updated = await res.json();
-      currentConfig = updated;
-      sel.value = String(updated.output_font_size || sizeVal);
-      const labels = { xs: 'XS', sm: 'S', md: 'M', lg: 'L', xl: 'XL' };
-      showToast(`Tamaño de texto: ${labels[sel.value] || sel.value.toUpperCase()}`);
-    }
+    const updated = await postConfigPatch({ output_font_size: sizeVal });
+    sel.value = String(updated.output_font_size || sizeVal);
+    const labels = { xs: 'XS', sm: 'S', md: 'M', lg: 'L', xl: 'XL' };
+    showToast(`Tamaño de texto: ${labels[sel.value] || sel.value.toUpperCase()}`);
   } catch (err) {
     console.error('Error guardando tamaño de texto:', err);
     showToast('No se pudo guardar el tamaño de texto');
@@ -402,15 +438,7 @@ async function toggleWideModeDefault() {
   const isChecked = toggle.checked;
   currentConfig.wide_mode = isChecked;
   try {
-    const res = await fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ wide_mode: isChecked })
-    });
-    if (res.ok) {
-      const updated = await res.json();
-      currentConfig = updated;
-    }
+    await postConfigPatch({ wide_mode: isChecked });
     showToast(isChecked ? 'Ancho completo por defecto: ACTIVADO' : 'Ancho completo por defecto: DESACTIVADO');
   } catch (err) {
     console.error('Error guardando modo ancho:', err);
@@ -421,16 +449,13 @@ async function toggleWideModeDefault() {
 async function toggleAutoCleanup() {
   const isChecked = document.getElementById('autoCleanupToggle').checked;
   currentConfig.auto_cleanup_enabled = isChecked;
-  const res = await fetch('/api/config', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ auto_cleanup_enabled: isChecked })
-  });
-  if (res.ok) {
-    const updated = await res.json();
-    currentConfig = updated;
+  try {
+    await postConfigPatch({ auto_cleanup_enabled: isChecked });
+    showToast(isChecked ? 'Limpieza automática: ACTIVADA' : 'Limpieza automática: DESACTIVADA');
+  } catch (err) {
+    console.error('Error guardando limpieza automática:', err);
+    showToast('No se pudo guardar la configuración de limpieza automática');
   }
-  showToast(isChecked ? 'Limpieza automática: ACTIVADA' : 'Limpieza automática: DESACTIVADA');
 }
 
 async function saveRetentionSettings() {
@@ -446,20 +471,12 @@ async function saveRetentionSettings() {
   };
 
   try {
-    const res = await fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (res.ok) {
-      const updated = await res.json();
-      currentConfig = updated;
-      maxEl.value = updated.max_library_size_mb;
-      marginEl.value = updated.cleanup_margin_mb;
-      updateStorageHint();
-      renderLibraryStats();
-      showToast(`Límite guardado: ${updated.max_library_size_mb} MB (margen ${updated.cleanup_margin_mb} MB)`);
-    }
+    const updated = await postConfigPatch(payload);
+    maxEl.value = updated.max_library_size_mb;
+    marginEl.value = updated.cleanup_margin_mb;
+    updateStorageHint();
+    renderLibraryStats();
+    showToast(`Límite guardado: ${updated.max_library_size_mb} MB (margen ${updated.cleanup_margin_mb} MB)`);
   } catch (err) {
     console.error('Error guardando límites de almacenamiento:', err);
     showToast('No se pudo guardar el límite de almacenamiento');
@@ -994,7 +1011,10 @@ window.addEventListener('focus', () => {
   loadConfig();
 });
 window.addEventListener('online', wakeUpHeartbeat);
-window.addEventListener('pageshow', wakeUpHeartbeat);
+window.addEventListener('pageshow', () => {
+  shutdownNotified = false;
+  wakeUpHeartbeat();
+});
 document.addEventListener('resume', wakeUpHeartbeat);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
@@ -1004,6 +1024,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function notifyShutdown() {
+  if (shutdownNotified) return;
+  shutdownNotified = true;
   try {
     const payload = JSON.stringify({ reason: 'window_unload' });
     if (navigator.sendBeacon) {
