@@ -335,6 +335,35 @@ def find_and_adjust_app_window(
     return False
 
 
+def minimize_app_window(
+    state: AppLifecycleState,
+    find_hwnds_fn: Callable[[], List[int]] = find_app_hwnds,
+) -> bool:
+    """Minimizes the native Chromium app window via Win32 ShowWindow(SW_MINIMIZE)."""
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        SW_MINIMIZE = 6
+
+        hwnds = [h for h in state.tracked_app_hwnds if user32.IsWindow(h)]
+        if not hwnds:
+            hwnds = find_hwnds_fn()
+            if hwnds:
+                state.tracked_app_hwnds.update(hwnds)
+        minimized_any = False
+        for hwnd in hwnds:
+            if user32.IsWindow(hwnd):
+                user32.ShowWindow(hwnd, SW_MINIMIZE)
+                minimized_any = True
+        if minimized_any:
+            log_debug(f"minimize_app_window: ventana minimizada (SW_MINIMIZE) HWNDs={hwnds}")
+        return minimized_any
+    except Exception as e:
+        log_debug(f"Aviso al minimizar ventana de app: {e}")
+        return False
+
+
 def close_app_window(
     state: AppLifecycleState,
     find_hwnds_fn: Callable[[], List[int]] = find_app_hwnds,

@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 import webbrowser
 
 from md2html.adapters.http.router import HttpRouter
+from md2html.adapters.storage.config_repo import normalize_on_convert_action
 from md2html.adapters.storage.logger import log_debug, read_recent_logs
 from md2html.core.compiler.markdown_parser import (
     DEFAULT_TOC_MAX_LEVEL,
@@ -249,6 +250,12 @@ def _handle_post_close_window(req: AppRequestHandler, _payload: Dict[str, Any]) 
     req.send_json({"success": True, "closed": closed})
 
 
+@router.post("/api/minimize-window")
+def _handle_post_minimize_window(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
+    minimized = req._rt.minimize_app_window()
+    req.send_json({"success": True, "minimized": minimized})
+
+
 @router.post("/api/shutdown")
 def _handle_post_shutdown(req: AppRequestHandler, payload: Dict[str, Any]) -> None:
     rt = req._rt
@@ -352,12 +359,23 @@ def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None
             config["root_dir"] = validated_root_dir
         if "auto_open" in payload:
             config["auto_open"] = bool(payload["auto_open"])
-        if "close_on_convert" in payload:
-            config["close_on_convert"] = bool(payload["close_on_convert"])
+        if "on_convert_action" in payload:
+            action = normalize_on_convert_action(payload["on_convert_action"])
+            config["on_convert_action"] = action
+            config["close_on_convert"] = action == "close"
+        elif "close_on_convert" in payload:
+            close_flag = bool(payload["close_on_convert"])
+            config["close_on_convert"] = close_flag
+            if close_flag:
+                config["on_convert_action"] = "close"
+            elif config.get("on_convert_action") == "close":
+                config["on_convert_action"] = "none"
         if "read_code_aloud" in payload:
             config["read_code_aloud"] = bool(payload["read_code_aloud"])
         if "toc_max_level" in payload:
             config["toc_max_level"] = normalize_toc_max_level(payload["toc_max_level"])
+        if "toc_collapsed" in payload:
+            config["toc_collapsed"] = bool(payload["toc_collapsed"])
         if "output_font_size" in payload:
             config["output_font_size"] = normalize_font_size(payload["output_font_size"])
         if "wide_mode" in payload:
@@ -457,6 +475,7 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
     toc_max_level = normalize_toc_max_level(
         payload.get("toc_max_level", config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL))
     )
+    toc_collapsed = bool(payload.get("toc_collapsed", config.get("toc_collapsed", False)))
     output_font_size = normalize_font_size(
         payload.get("output_font_size", config.get("output_font_size", DEFAULT_FONT_SIZE))
     )
@@ -493,6 +512,7 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             input_file_path=input_file,
             read_code_aloud=read_code_aloud,
             toc_max_level=toc_max_level,
+            toc_collapsed=toc_collapsed,
             output_font_size=output_font_size,
             wide_mode=wide_mode,
         )

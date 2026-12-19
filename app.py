@@ -52,6 +52,7 @@ from md2html.adapters.os_win32 import (
     get_server_port,
     is_app_window_alive as _check_hwnd_alive,
     launch_desktop_window as _launch_chromium,
+    minimize_app_window as _minimize_hwnd,
     open_or_restore_app_window,
 )
 from md2html.adapters.storage import (
@@ -116,6 +117,11 @@ def cancel_scheduled_shutdown(force: bool = True) -> None:
 def acquire_single_instance_lock() -> Any:
     """Acquires the Windows Named Mutex or wakes the existing application instance."""
     return _acquire_mutex(SINGLE_INSTANCE_MUTEX_NAME, DEFAULT_PORT)
+
+
+def minimize_app_window() -> bool:
+    """Minimizes the active application window to the taskbar."""
+    return _minimize_hwnd(_lifecycle, find_hwnds_fn=find_app_hwnds)
 
 
 def close_app_window() -> bool:

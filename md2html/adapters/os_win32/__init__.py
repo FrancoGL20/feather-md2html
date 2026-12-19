@@ -32,6 +32,7 @@ from md2html.adapters.os_win32.window_manager import (
     find_app_hwnds,
     get_dynamic_window_geometry,
     get_fixed_window_geometry,
+    minimize_app_window,
     close_app_window,
     is_app_window_alive,
 )
@@ -59,5 +60,6 @@ __all__ = [
     "get_server_port",
     "is_app_window_alive",
     "launch_desktop_window",
+    "minimize_app_window",
     "open_or_restore_app_window",
 ]

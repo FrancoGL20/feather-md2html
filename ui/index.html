@@ -39,9 +39,13 @@
               <span>Abrir automáticamente al convertir</span>
               <input type="checkbox" id="autoOpenToggle" class="switch-input" onchange="toggleAutoOpen()">
             </label>
-            <label class="switch-label" title="Si está activo, al convertir se cierra la ventana y la app permanece activa en la bandeja del sistema">
-              <span>Cerrar ventana al convertir</span>
-              <input type="checkbox" id="closeOnConvertToggle" class="switch-input" onchange="toggleCloseOnConvert()">
+            <label class="switch-label" title="Acción sobre la ventana de la app inmediatamente después de convertir un documento">
+              <span>Al convertir</span>
+              <select id="onConvertActionSelect" class="select-compact" onchange="saveOnConvertAction()">
+                <option value="none" selected>No cerrar</option>
+                <option value="minimize">Minimizar</option>
+                <option value="close">Cerrar</option>
+              </select>
             </label>
             <label class="switch-label" title="Si está activo, el lector en voz alta del navegador leerá el contenido de los bloques de código; si está desactivado, los omitirá">
               <span>Hacer código legible al leer</span>
@@ -55,6 +59,10 @@
                 <option value="5">H1 – H5</option>
                 <option value="6">H1 – H6</option>
               </select>
+            </label>
+            <label class="switch-label" title="Si está activo, el documento HTML generado inicia con el índice comprimido en líneas a la derecha (se despliega flotante al pasar el cursor)">
+              <span>Iniciar índice comprimido</span>
+              <input type="checkbox" id="tocCollapsedToggle" class="switch-input" onchange="toggleTocCollapsedDefault()">
             </label>
             <label class="switch-label" title="Tamaño tipográfico inicial del documento HTML generado (también ajustable en la página)">
               <span>Tamaño de texto</span>
