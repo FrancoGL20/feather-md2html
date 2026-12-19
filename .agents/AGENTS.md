@@ -50,7 +50,7 @@ MarkdownToHTML_App/
 │   │   │   ├── router.py          # Enrutador declarativo GET/POST libre de cadenas if/elif
 │   │   │   └── handlers.py        # Controlador HTTP (AppRequestHandler)
 │   │   ├── storage/           # Adaptadores secundarios de persistencia en disco
-│   │   │   ├── config_repo.py     # Repositorio JSON (config.json, historial y purga de fantasmas)
+│   │   │   ├── config_repo.py     # Repositorio JSON thread-safe y atómico (config.json, config.json.bak, RLock, update_config, historial)
 │   │   │   ├── index_cache.py     # Caché inteligente .index_cache.json contra bloqueos de antivirus
 │   │   │   └── logger.py          # Registro defensivo de diagnósticos (debug_log.txt)
 │   │   └── os_win32/          # Adaptadores secundarios del Sistema Operativo Windows (ctypes/Win32)
@@ -73,15 +73,15 @@ MarkdownToHTML_App/
 │   ├── styles.css             # Sistema de diseño CSS3 y tokens Volcanic Amber
 │   └── app.js                 # Lógica reactiva cliente, Web Worker de latidos y comunicación API
 │
-├── tests/                     # Suite exhaustiva modular (218 tests con unittest nativo, zero-bloatware)
+├── tests/                     # Suite exhaustiva modular (237 tests con unittest nativo, zero-bloatware)
 │   ├── __init__.py            # Inicializador de paquete de pruebas
 │   ├── test_helpers.py        # Clases base aisladas en carpetas temporales y mocks
-│   ├── test_md_engine.py      # 119 tests: AST, llamadas, tablas, kbd, listas anidadas, code wrap, syntax lexer, slugify, mermaid, latex math, caché
-│   ├── test_app_api.py        # 49 tests: Endpoints REST GET/POST, router, modelos, assets, UI modular, tray, portapapeles y retención
+│   ├── test_md_engine.py      # 127 tests: AST, llamadas, tablas, kbd, listas anidadas, code wrap, syntax lexer, slugify, mermaid, latex math, caché
+│   ├── test_app_api.py        # 54 tests: Endpoints REST GET/POST, router, modelos, assets, UI modular, tray, portapapeles, retención y concurrencia en /api/config y /api/shutdown
 │   ├── test_retention_service.py # 9 tests: Retención por tamaño con histéresis, protección de archivo nuevo, caché y catálogo
 │   ├── test_tray_manager.py   # 7 tests: Estructuras Win32, ciclo de vida del hilo, menús, callbacks y globo
 │   ├── test_window_geometry.py# 9 tests: Dimensiones responsivas de pantalla escritorio vs laptop
-│   ├── test_config_and_history.py # 10 tests: Configuración, retención saneada, límite de 10 ítems, purga de fantasmas y recarga selectiva
+│   ├── test_config_and_history.py # 16 tests: Configuración, retención saneada, límite de 10 ítems, purga de fantasmas, recarga selectiva, concurrencia multi-hilo, recuperación desde config.json.bak y protección ante io_error
 │   ├── test_installer_and_distribution.py # 9 tests: Integridad del instalador, accesos directos y portabilidad
 │   └── test_security.py       # 6 tests: Traversal defense en /assets/, protección y XSS en código resaltado
 │
@@ -94,7 +94,7 @@ MarkdownToHTML_App/
 │
 ├── config.template.json       # Plantilla limpia rastreada en Git para inicialización
 ├── config.json                # Configuración persistente local (en .gitignore, aislada de Git)
-├── run_tests.py               # Ejecutor maestro de suite integral (187 tests)
+├── run_tests.py               # Ejecutor maestro de suite integral (237 tests)
 ├── verify_app.py              # Suite de pruebas de humo rápidas (10 checks automatizados)
 ├── run.bat                    # Lanzador rápido por lotes de Windows (1 clic)
 ├── launch.vbs                 # Lanzador secundario silencioso en VBScript
@@ -299,7 +299,7 @@ El estado de ejecución reside encapsulado en `AppLifecycleState` (`md2html/core
 2. **Latidos Inmunes a Throttling vía Web Worker:** En el frontend (`ui/app.js`), los temporizadores de la ventana principal (`setInterval`) son throttled por Chromium al minimizar. La app lanza un **Web Worker en segundo plano** mediante Blob URL que emite peticiones `POST /api/heartbeat` continuas cada 3.5 segundos sin ser ralentizado.
 3. **Reactivación Inmediata por Eventos:** Al volver a enfocar la ventana (`focus`, `visibilitychange`, `pointerdown`), el frontend sincroniza inmediatamente el estado y reactiva la comunicación.
 4. **Flags Anti-Throttling en Chromium:** Al lanzar Edge/Chrome (`md2html/adapters/os_win32/browser_launcher.py`) se agregan los modificadores `--disable-background-timer-throttling`, `--disable-backgrounding-occluded-windows` y `--disable-renderer-backgrounding`.
-5. **Apagado Rápido y Limpio (`/api/shutdown`):** Al cerrar la ventana (`pagehide` y `beforeunload`), el navegador despacha un `navigator.sendBeacon('/api/shutdown')` que finaliza el proceso `pythonw.exe` de inmediato sin dejar procesos huérfanos (salvo que esté activo el modo System Tray). Si el usuario recarga la página (F5), la nueva conexión cancela automáticamente el apagado en el periodo de gracia.
+5. **Apagado Rápido y Limpio (`/api/shutdown`):** Al cerrar la ventana (`pagehide` y `beforeunload`), `ui/app.js` deduplica ambos eventos mediante `shutdownNotified` (reiniciado en `pageshow`) para despachar un único `navigator.sendBeacon('/api/shutdown')` que finaliza el proceso `pythonw.exe` de inmediato sin dejar procesos huérfanos (salvo que esté activo el modo System Tray). En el backend, `_handle_post_shutdown` reclama `first_tray_notification_shown` de forma atómica vía `update_config()` para emitir el globo inicial como máximo una vez. Si el usuario recarga la página (F5), la nueva conexión cancela automáticamente el apagado en el periodo de gracia.
 6. **Reintentos Transparentes en el Cliente:** Las llamadas críticas del frontend implementan `fetchWithRetry` con reintento automático y backoff de 350ms para absorber cualquier transición de reposo de sockets tras largos periodos de inactividad.
 
 7. **Estado "Reconectando..." con periodo de gracia:** el Worker de latidos usa URL absoluta (`location.origin`; las URLs relativas no se resuelven en Workers Blob) y reporta sus resultados al hilo principal. La UI solo muestra "Reconectando..." tras 20 s sin ningún latido exitoso, reintenta cada 1.5 s y concede nueva gracia al despertar (`focus`, `visibilitychange`, `pageshow`, `resume`, `online`). `pagehide` con `persisted` (congelación) no notifica cierre.
@@ -307,6 +307,11 @@ El estado de ejecución reside encapsulado en `AppLifecycleState` (`md2html/core
 9. **Auto-reparación del System Tray:** un `WM_TIMER` (15 s) verifica el icono con `NIM_MODIFY` y lo re-registra si Explorer lo descartó.
 10. **Diagnóstico de muertes silenciosas:** `faulthandler` (`crash_native.txt`), `threading.excepthook`, `atexit` y latido de vida del watchdog (cada 10 min) en `debug_log.txt`; `serve_forever()` se reanuda si termina sin apagado intencional.
 11. **Inmunidad del Watchdog ante presencia del System Tray:** `run_watchdog_loop` evalúa activamente `tray_instance.is_running`. Si la ventana Chromium se cierra o no se reciben latidos web, pero el System Tray está habilitado y su bucle Win32 está en ejecución, el watchdog **nunca fuerza el apagado del servidor** (ni por el timeout inicial de 120s ni por el umbral de inactividad de 180s). El proceso en segundo plano se mantiene vivo indefinidamente hasta que el usuario solicite explícitamente "Salir completamente" desde el menú contextual.
+12. **Persistencia Atómica y Thread-Safe de Configuración (`config_repo.py` + `ui/app.js`):**
+    - `JsonConfigRepository` serializa todas las operaciones (`get_or_create_config`, `save_config`, `update_config`, `add_recent_conversion`) mediante `threading.RLock`.
+    - Toda escritura usa `_atomic_write_json` (archivo temporal único en el mismo directorio + `flush()`/`fsync()` + `os.replace()` con reintentos breves ante bloqueos transitorios de Windows) y mantiene un respaldo rotativo atómico `config.json.bak` más copia en memoria `_last_known_good`.
+    - Lecturas sin cambios omiten escrituras a disco (*dirty tracking*). Errores transitorios de E/S (`io_error`) nunca sobrescriben `config.json` con valores por defecto; ante JSON corrupto (`corrupt`) se intenta recuperar primero desde `config.json.bak`, registrando todo en `debug_log.txt` (`log_debug`).
+    - Las mutaciones HTTP *read-modify-write* (`/api/config`, `/api/shutdown`, `/api/browse-folder`, y `_persist_recents_only` para historial/eliminación/retención) pasan obligatoriamente por `update_config(updater)`. En el frontend (`ui/app.js`), `postConfigPatch()` serializa los guardados y protege contra respuestas obsoletas de `loadConfig()`.
 
 ### 5.2. Interoperabilidad de Módulos y Estado Único (`__main__` vs `app`)
 
@@ -478,7 +483,7 @@ El script [install_shortcuts.ps1](file:///c:/General/MarkdownToHTML_App/install_
 
 La aplicación cuenta con dos niveles de validación automatizada:
 
-### 8.1. Suite Integral Exhaustiva (`run_tests.py` - 218 Tests)
+### 8.1. Suite Integral Exhaustiva (`run_tests.py` - 237 Tests)
 
 Para ejecutar la verificación completa de toda la base de código con aislamiento total de disco:
 
@@ -488,7 +493,7 @@ python "c:\General\MarkdownToHTML_App\run_tests.py"
 
 La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero-Bloatware) y se divide en 8 módulos especializados en `tests/`:
 
-1. **`tests/test_md_engine.py` (119 tests):**
+1. **`tests/test_md_engine.py` (127 tests):**
    - Validación exhaustiva de tokens y colores del tema Volcanic Amber & Deep Obsidian.
    - Generación y sanitización de slugs (`slugify`) con caracteres Unicode, acentos y emojis.
    - Detección inteligente y jerárquica de títulos (`detect_smart_title`).
@@ -498,19 +503,19 @@ La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero
    - Diagramas Mermaid 100% offline y fórmulas matemáticas LaTeX (MathJax 3 SVG offline).
    - Silenciado de cromo de interfaz y metadatos para *Leer en voz alta* (`TestReadAloudSilence`: 0 nodos `#text` DOM, `aria-hidden="true"`, escapado seguro de atributos `data-ui-text` y alternancia `read_code_aloud`).
    - Catálogo cronológico (`index.html`), puntero (`latest.html`) y caché inteligente (`.index_cache.json`).
-2. **`tests/test_app_api.py` (49 tests):**
+2. **`tests/test_app_api.py` (54 tests):**
    - Servidor HTTP en loopback real sobre puerto efímero.
    - Servicio de SPA modular (`/`, `/styles.css`, `/app.js`) y recursos `/assets/`.
    - Despacho declarativo con `HttpRouter` y modelos `@dataclass` (`ParsedDocument`, `ConversionResult`, `WindowGeometry`, `LibraryStats`, `CleanupSummary`).
-   - Endpoints REST (`/api/config`, `/api/library-stats`, `/api/cleanup-library`, `/api/heartbeat`, `/api/shutdown`, `/api/convert`, `/api/delete-document`, `/api/clipboard`, `/api/open-app`, `/api/quit-app`, `/api/logs`).
+   - Endpoints REST (`/api/config`, `/api/library-stats`, `/api/cleanup-library`, `/api/heartbeat`, `/api/shutdown`, `/api/convert`, `/api/delete-document`, `/api/clipboard`, `/api/open-app`, `/api/quit-app`, `/api/logs`), concurrencia en `/api/config` y `/api/shutdown` (1 solo globo, sin *lost updates*) y deduplicación `shutdownNotified` en `ui/app.js`.
 3. **`tests/test_retention_service.py` (9 tests):**
    - Normalización de límites, escaneo por metadatos sin lectura de contenido, histéresis (`max - margin`), protección de `index.html`/`latest.html`/documento recién convertido, `dry_run`, sincronización de caché/historial/catálogo y tolerancia a archivos bloqueados.
 4. **`tests/test_tray_manager.py` (7 tests):**
    - Estructuras ctypes Win32 de 64 bits (`NOTIFYICONDATAW`), ciclo de vida del hilo, despacho asíncrono de callbacks y globo informativo.
 5. **`tests/test_window_geometry.py` (9 tests):**
    - Dimensionamiento responsivo para monitores grandes ($\ge 1600\text{px}$) y laptops ($< 1600\text{px}$).
-6. **`tests/test_config_and_history.py` (10 tests):**
-   - Persistencia en `config.json`, recuperación ante corrupción, saneamiento de retención, límite de 10 ítems y purga automática de archivos fantasma.
+6. **`tests/test_config_and_history.py` (16 tests):**
+   - Persistencia en `config.json`, concurrencia multi-hilo, recuperación ante corrupción y desde `config.json.bak`, protección contra sobrescritura ante `io_error`, omisión de escritura en lecturas sin cambios, saneamiento de retención, límite de 10 ítems y purga automática de archivos fantasma.
 7. **`tests/test_installer_and_distribution.py` (9 tests):**
    - Integridad de paquetes esenciales (`md2html/`, `ui/`, scripts raíz), `instalar.bat`, `desinstalar.bat` y `install_shortcuts.ps1`.
 8. **`tests/test_security.py` (6 tests):**
