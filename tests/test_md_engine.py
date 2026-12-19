@@ -1648,6 +1648,7 @@ class _SilentZoneTextInspector:
             "top-nav-bar": [],
             "header-meta": [],
             "toc-rail": [],
+            "toc-minimap": [],
             "code-header": [],
             "mermaid-header": [],
             "mermaid-loading": [],
@@ -1668,6 +1669,7 @@ class _SilentZoneTextInspector:
                     "top-nav-bar",
                     "header-meta",
                     "toc-rail",
+                    "toc-minimap",
                     "code-header",
                     "mermaid-header",
                     "mermaid-loading",
@@ -2001,6 +2003,69 @@ class TestTocHierarchyAndCollapse(IsolatedEnvironmentTestCase):
         self.assertEqual(inspector.zone_texts["top-nav-bar"], [])
         self.assertEqual(inspector.zone_texts["toc-rail"], [])
         self.assertEqual(inspector.zone_aria_hidden.get("top-nav-bar"), "true")
+
+    def test_toc_collapsed_minimap_hover_and_conditional_mermaid_css(self):
+        md = (
+            "# Título Principal\n\n"
+            "## Sección Uno\n\nTexto uno.\n\n"
+            "### Subsección 1.1\n\nTexto dos.\n\n"
+            "#### Detalle 1.1.1\n\nTexto tres.\n"
+        )
+        # Caso 1: toc_collapsed=True sin wide_mode
+        res = md_engine.convert_and_update_library(
+            md, str(self.test_root), toc_collapsed=True
+        )
+        html_path = Path(res["file_path"])
+        html_out = html_path.read_text(encoding="utf-8")
+
+        self.assertIn('<html lang="es" class="toc-hidden"', html_out)
+        self.assertIn('data-default-toc-hidden="true"', html_out)
+        self.assertIn('class="theme-toggle-btn toc-toggle-btn" id="toc-toggle-btn"', html_out)
+        self.assertIn('aria-pressed="false"', html_out)
+        self.assertIn('class="toc-minimap" id="toc-minimap"', html_out)
+        self.assertIn('class="toc-pin-btn"', html_out)
+        self.assertIn("toc-floating-open", html_out)
+        self.assertIn("initTocFloatingHover", html_out)
+        # Zero-Bloatware: Mermaid CSS NO se inyecta si no hay diagramas Mermaid
+        self.assertNotIn(".mermaid-export-menu", html_out)
+        self.assertLess(html_path.stat().st_size, 50000)
+
+        inspector = _SilentZoneTextInspector()
+        inspector.feed(html_out)
+        self.assertEqual(inspector.zone_texts["toc-rail"], [])
+        self.assertEqual(inspector.zone_texts["toc-minimap"], [])
+        self.assertEqual(inspector.zone_aria_hidden.get("toc-rail"), "true")
+        self.assertEqual(inspector.zone_aria_hidden.get("toc-minimap"), "true")
+
+        # Caso 2: toc_collapsed=True + wide_mode=True
+        res_both = md_engine.convert_and_update_library(
+            md,
+            str(self.test_root),
+            custom_title="Ancho y Comprimido",
+            wide_mode=True,
+            toc_collapsed=True,
+        )
+        html_both = Path(res_both["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('class="wide-mode toc-hidden"', html_both)
+
+        # Caso 3: toc_collapsed=True en documento sin TOC (< 3 encabezados)
+        res_no_toc = md_engine.convert_and_update_library(
+            "# Solo Título\n\nPárrafo corto.",
+            str(self.test_root),
+            toc_collapsed=True,
+        )
+        html_no_toc = Path(res_no_toc["file_path"]).read_text(encoding="utf-8")
+        self.assertNotIn('class="toc-hidden"', html_no_toc)
+        self.assertIn('data-default-toc-hidden="false"', html_no_toc)
+        self.assertNotIn('id="toc-minimap"', html_no_toc)
+
+        # Caso 4: documento CON Mermaid sí inyecta mermaid.css
+        res_m = md_engine.convert_and_update_library(
+            "# Con Diagrama\n\n```mermaid\ngraph TD\n  A-->B\n```\n",
+            str(self.test_root),
+        )
+        html_m = Path(res_m["file_path"]).read_text(encoding="utf-8")
+        self.assertIn(".mermaid-export-menu", html_m)
 
 
 if __name__ == "__main__":

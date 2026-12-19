@@ -132,6 +132,36 @@ class TestWindowGeometry(unittest.TestCase):
         result = close_app_window(state, find_hwnds_fn=lambda: [])
         self.assertFalse(result)
 
+    def test_minimize_app_window_calls_sw_minimize(self):
+        from md2html.core.services.lifecycle_service import AppLifecycleState
+        from md2html.adapters.os_win32.window_manager import minimize_app_window
+
+        # Case 1: tracked HWND
+        state = AppLifecycleState()
+        state.tracked_app_hwnds = {20202}
+        with patch("ctypes.windll.user32.IsWindow", return_value=1), \
+             patch("ctypes.windll.user32.ShowWindow", return_value=1) as mock_show:
+            self.assertTrue(minimize_app_window(state))
+            mock_show.assert_called_once_with(20202, 6)
+
+        # Case 2: discovered HWND fallback when tracked set is empty
+        state2 = AppLifecycleState()
+        state2.tracked_app_hwnds = set()
+        with patch("ctypes.windll.user32.IsWindow", return_value=1), \
+             patch("ctypes.windll.user32.ShowWindow", return_value=1) as mock_show:
+            self.assertTrue(minimize_app_window(state2, find_hwnds_fn=lambda: [30303]))
+            self.assertIn(30303, state2.tracked_app_hwnds)
+            mock_show.assert_called_once_with(30303, 6)
+
+    def test_minimize_app_window_no_hwnds_returns_false(self):
+        from md2html.core.services.lifecycle_service import AppLifecycleState
+        from md2html.adapters.os_win32.window_manager import minimize_app_window
+
+        state = AppLifecycleState()
+        state.tracked_app_hwnds = set()
+        result = minimize_app_window(state, find_hwnds_fn=lambda: [])
+        self.assertFalse(result)
+
 
 if __name__ == "__main__":
     unittest.main()
