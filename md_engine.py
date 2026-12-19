@@ -77,6 +77,7 @@ from md2html.templates.icons import (
     ICON_SEARCH,
     ICON_TOC,
     ICON_TOC_HIDE,
+    ICON_TOC_PIN,
     ICON_WIDE_MODE,
 )
 from md2html.templates.loader import (
@@ -110,6 +111,7 @@ __all__ = [
     "ICON_SEARCH",
     "ICON_TOC",
     "ICON_TOC_HIDE",
+    "ICON_TOC_PIN",
     "ICON_WIDE_MODE",
     "ItemNode",
     "LANGUAGE_ALIASES",

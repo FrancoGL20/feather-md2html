@@ -66,6 +66,9 @@ class WindowManagerPort(Protocol):
         ...
 
 
+    def minimize_app_window(self) -> bool:
+        ...
+
     def close_app_window(self) -> bool:
         ...
 

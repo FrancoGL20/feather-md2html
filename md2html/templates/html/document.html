@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es"{html_wide_attr} data-font-size="{font_size}" data-default-font-size="{font_size}" data-default-wide="{default_wide}">
+<html lang="es"{html_class_attr} data-font-size="{font_size}" data-default-font-size="{font_size}" data-default-wide="{default_wide}" data-default-toc-hidden="{default_toc_hidden}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -464,6 +464,9 @@
     document.addEventListener('keydown', (e) => {{
       if (e.key === 'Escape') {{
         closeFontSizeMenu();
+        if (typeof closeFloatingToc === 'function') {{
+          closeFloatingToc();
+        }}
       }}
     }});
 
@@ -507,36 +510,167 @@
 
     initWideMode();
 
+    let _tocFloatHideTimer = null;
+
+    function closeFloatingToc() {{
+      if (_tocFloatHideTimer) {{
+        clearTimeout(_tocFloatHideTimer);
+        _tocFloatHideTimer = null;
+      }}
+      const tocRail = document.getElementById('toc-rail');
+      const minimap = document.getElementById('toc-minimap');
+      if (tocRail) tocRail.classList.remove('toc-floating-open');
+      if (minimap) minimap.classList.remove('floating-active');
+    }}
+
+    function scrollActiveTocIntoView() {{
+      const tocRail = document.getElementById('toc-rail');
+      if (!tocRail || tocRail.clientHeight <= 0) return;
+      const activeLink = tocRail.querySelector('.toc-nav a.active');
+      if (!activeLink) return;
+      const railRect = tocRail.getBoundingClientRect();
+      const linkRect = activeLink.getBoundingClientRect();
+      if (linkRect.top < railRect.top + 16 || linkRect.bottom > railRect.bottom - 16) {{
+        const delta = linkRect.top - railRect.top - tocRail.clientHeight * 0.35;
+        tocRail.scrollBy({{ top: delta, behavior: 'auto' }});
+      }}
+    }}
+
+    function applyTocVisibility(shouldHide, persist) {{
+      const root = document.documentElement;
+      const hide = !!shouldHide;
+      root.classList.toggle('toc-hidden', hide);
+      closeFloatingToc();
+
+      const btn = document.getElementById('toc-toggle-btn');
+      if (btn) {{
+        btn.classList.toggle('active', !hide);
+        btn.setAttribute('aria-pressed', hide ? 'false' : 'true');
+        btn.title = hide
+          ? 'Mostrar índice de contenido'
+          : 'Ocultar índice de contenido';
+      }}
+      if (persist) {{
+        try {{
+          localStorage.setItem(getDocStorageKey('apple-md-toc-hidden'), hide ? '1' : '0');
+        }} catch (e) {{}}
+      }}
+    }}
+
+    function initTocVisibility() {{
+      if (!document.getElementById('toc-rail')) return;
+      const fallback = document.documentElement.dataset.defaultTocHidden === 'true';
+      let saved = null;
+      try {{
+        saved = localStorage.getItem(getDocStorageKey('apple-md-toc-hidden'));
+      }} catch (e) {{}}
+      if (saved === '1') {{
+        applyTocVisibility(true, false);
+      }} else if (saved === '0') {{
+        applyTocVisibility(false, false);
+      }} else {{
+        applyTocVisibility(fallback, false);
+      }}
+    }}
+
     function toggleTocVisibility(forceVisible, event) {{
       if (event) {{
         event.preventDefault();
         event.stopPropagation();
       }}
-      const root = document.documentElement;
-      const currentlyHidden = root.classList.contains('toc-hidden');
+      const currentlyHidden = document.documentElement.classList.contains('toc-hidden');
       const shouldHide = typeof forceVisible === 'boolean' ? !forceVisible : !currentlyHidden;
-      root.classList.toggle('toc-hidden', shouldHide);
-
-      const btn = document.getElementById('toc-toggle-btn');
-      if (btn) {{
-        btn.classList.toggle('active', !shouldHide);
-        btn.setAttribute('aria-pressed', shouldHide ? 'false' : 'true');
-        btn.title = shouldHide
-          ? 'Mostrar índice de contenido'
-          : 'Ocultar índice de contenido';
-      }}
+      applyTocVisibility(shouldHide, true);
     }}
+
+    function initTocFloatingHover() {{
+      const tocRail = document.getElementById('toc-rail');
+      const minimap = document.getElementById('toc-minimap');
+      if (!tocRail || !minimap) return;
+
+      const items = Array.from(tocRail.querySelectorAll('.toc-nav li'));
+      if (items.length === 0) return;
+
+      minimap.innerHTML = '';
+      if (items.length > 40) {{
+        minimap.classList.add('compact');
+      }}
+      items.forEach(li => {{
+        let depth = 0;
+        if (li.classList.contains('toc-sub')) {{
+          depth = 1;
+          for (let d = 2; d <= 5; d++) {{
+            if (li.classList.contains('toc-sub-' + d)) {{
+              depth = d;
+              break;
+            }}
+          }}
+        }}
+        const tick = document.createElement('span');
+        tick.className = 'toc-tick';
+        tick.setAttribute('data-depth', String(depth));
+        minimap.appendChild(tick);
+      }});
+
+      const openFloating = () => {{
+        if (!document.documentElement.classList.contains('toc-hidden')) return;
+        if (window.innerWidth <= 1040) return;
+        if (_tocFloatHideTimer) {{
+          clearTimeout(_tocFloatHideTimer);
+          _tocFloatHideTimer = null;
+        }}
+        tocRail.classList.add('toc-floating-open');
+        minimap.classList.add('floating-active');
+        scrollActiveTocIntoView();
+      }};
+
+      const scheduleClose = () => {{
+        if (_tocFloatHideTimer) clearTimeout(_tocFloatHideTimer);
+        _tocFloatHideTimer = setTimeout(closeFloatingToc, 180);
+      }};
+
+      minimap.addEventListener('mouseenter', openFloating);
+      minimap.addEventListener('focus', openFloating);
+      minimap.addEventListener('click', (e) => {{
+        e.stopPropagation();
+        openFloating();
+      }});
+      minimap.addEventListener('mouseleave', scheduleClose);
+
+      tocRail.addEventListener('mouseenter', () => {{
+        if (document.documentElement.classList.contains('toc-hidden') && _tocFloatHideTimer) {{
+          clearTimeout(_tocFloatHideTimer);
+          _tocFloatHideTimer = null;
+        }}
+      }});
+      tocRail.addEventListener('mouseleave', () => {{
+        if (document.documentElement.classList.contains('toc-hidden')) {{
+          scheduleClose();
+        }}
+      }});
+
+      document.addEventListener('click', (e) => {{
+        if (!tocRail.classList.contains('toc-floating-open')) return;
+        if (!tocRail.contains(e.target) && !minimap.contains(e.target)) {{
+          closeFloatingToc();
+        }}
+      }});
+    }}
+
+    initTocVisibility();
+    initTocFloatingHover();
 
     function initTocScrollSpy() {{
       const links = Array.from(document.querySelectorAll('.toc-rail .toc-nav a'));
       if (links.length === 0) return;
+      const ticks = Array.from(document.querySelectorAll('#toc-minimap .toc-tick'));
       const targets = links
-        .map(a => {{
+        .map((a, idx) => {{
           const id = (a.getAttribute('href') || '').replace(/^#/, '');
           const el = id ? document.getElementById(id) : null;
           if (!el) return null;
           const tagLevel = /^H[1-6]$/i.test(el.tagName) ? parseInt(el.tagName.slice(1), 10) : 2;
-          return {{ link: a, el, id, level: tagLevel }};
+          return {{ link: a, tick: ticks[idx] || null, el, id, level: tagLevel }};
         }})
         .filter(Boolean);
       if (targets.length === 0) return;
@@ -571,25 +705,28 @@
           l.classList.remove('active');
           l.classList.remove('active-ancestor');
         }});
+        ticks.forEach(t => {{
+          t.classList.remove('active');
+          t.classList.remove('active-ancestor');
+        }});
 
         const current = targets[activeIdx];
         current.link.classList.add('active');
+        if (current.tick) current.tick.classList.add('active');
 
         let minLevel = current.level;
         for (let i = activeIdx - 1; i >= 0; i--) {{
           if (targets[i].level < minLevel) {{
             targets[i].link.classList.add('active-ancestor');
+            if (targets[i].tick) targets[i].tick.classList.add('active-ancestor');
             minLevel = targets[i].level;
           }}
         }}
 
-        if (tocRail && tocRail.clientHeight > 0 && !document.documentElement.classList.contains('toc-hidden')) {{
-          const railRect = tocRail.getBoundingClientRect();
-          const linkRect = current.link.getBoundingClientRect();
-          if (linkRect.top < railRect.top + 16 || linkRect.bottom > railRect.bottom - 16) {{
-            const delta = linkRect.top - railRect.top - tocRail.clientHeight * 0.35;
-            tocRail.scrollBy({{ top: delta, behavior: 'auto' }});
-          }}
+        const isTocVisible = !document.documentElement.classList.contains('toc-hidden') ||
+          (tocRail && tocRail.classList.contains('toc-floating-open'));
+        if (tocRail && tocRail.clientHeight > 0 && isTocVisible) {{
+          scrollActiveTocIntoView();
         }}
       }};
 

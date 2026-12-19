@@ -32,9 +32,11 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
         self.assertTrue(self.test_config.exists())
         self.assertIn("root_dir", config)
         self.assertTrue(config["auto_open"])
+        self.assertEqual(config.get("on_convert_action"), "none")
         self.assertFalse(config.get("close_on_convert", True))
         self.assertFalse(config.get("read_code_aloud", True))
         self.assertEqual(config.get("toc_max_level"), 4)
+        self.assertFalse(config.get("toc_collapsed", True))
         self.assertEqual(config.get("output_font_size"), "md")
         self.assertFalse(config.get("wide_mode", True))
         self.assertFalse(config.get("auto_cleanup_enabled", True))
@@ -64,6 +66,52 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
         )
         config2 = app.get_or_create_config()
         self.assertEqual(config2["toc_max_level"], 4)
+
+    def test_on_convert_action_and_toc_collapsed_sanitization_and_legacy_migration(self):
+        # Migración legacy: close_on_convert=True sin on_convert_action -> "close"
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "close_on_convert": True,
+                "toc_collapsed": 1,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        cfg_legacy = app.get_or_create_config()
+        self.assertEqual(cfg_legacy["on_convert_action"], "close")
+        self.assertTrue(cfg_legacy["close_on_convert"])
+        self.assertTrue(cfg_legacy["toc_collapsed"])
+
+        # Acción "minimize" mantiene close_on_convert en False
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "on_convert_action": "Minimizar",
+                "close_on_convert": True,
+                "toc_collapsed": False,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        cfg_min = app.get_or_create_config()
+        self.assertEqual(cfg_min["on_convert_action"], "minimize")
+        self.assertFalse(cfg_min["close_on_convert"])
+        self.assertFalse(cfg_min["toc_collapsed"])
+
+        # Valor inválido cae a "none"
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "on_convert_action": "invalid-action",
+                "close_on_convert": False,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        cfg_inv = app.get_or_create_config()
+        self.assertEqual(cfg_inv["on_convert_action"], "none")
+        self.assertFalse(cfg_inv["close_on_convert"])
 
     def test_output_font_size_and_wide_mode_config_sanitization(self):
         self.test_config.write_text(

@@ -1,9 +1,11 @@
 let currentConfig = {
   root_dir: '',
   auto_open: true,
+  on_convert_action: 'none',
   close_on_convert: false,
   read_code_aloud: false,
   toc_max_level: 4,
+  toc_collapsed: false,
   output_font_size: 'md',
   wide_mode: false,
   auto_cleanup_enabled: false,
@@ -73,9 +75,9 @@ function applyConfigToControls(data) {
   currentConfig = data;
   renderRootDir(data.root_dir);
   document.getElementById('autoOpenToggle').checked = !!data.auto_open;
-  const closeToggle = document.getElementById('closeOnConvertToggle');
-  if (closeToggle) {
-    closeToggle.checked = !!data.close_on_convert;
+  const actionSelect = document.getElementById('onConvertActionSelect');
+  if (actionSelect && document.activeElement !== actionSelect) {
+    actionSelect.value = data.on_convert_action || (data.close_on_convert ? 'close' : 'none');
   }
   const readCodeToggle = document.getElementById('readCodeAloudToggle');
   if (readCodeToggle) {
@@ -84,6 +86,10 @@ function applyConfigToControls(data) {
   const tocLevelSelect = document.getElementById('tocMaxLevelSelect');
   if (tocLevelSelect && document.activeElement !== tocLevelSelect) {
     tocLevelSelect.value = String(data.toc_max_level ?? 4);
+  }
+  const tocCollapsedToggle = document.getElementById('tocCollapsedToggle');
+  if (tocCollapsedToggle) {
+    tocCollapsedToggle.checked = !!data.toc_collapsed;
   }
   const fontSizeSelect = document.getElementById('outputFontSizeSelect');
   if (fontSizeSelect && document.activeElement !== fontSizeSelect) {
@@ -376,15 +382,40 @@ async function toggleAutoOpen() {
   }
 }
 
-async function toggleCloseOnConvert() {
-  const isChecked = document.getElementById('closeOnConvertToggle').checked;
-  currentConfig.close_on_convert = isChecked;
+async function saveOnConvertAction() {
+  const sel = document.getElementById('onConvertActionSelect');
+  if (!sel) return;
+  const rawVal = sel.value;
+  const safeVal = (rawVal === 'minimize' || rawVal === 'close') ? rawVal : 'none';
+  currentConfig.on_convert_action = safeVal;
+  currentConfig.close_on_convert = safeVal === 'close';
   try {
-    await postConfigPatch({ close_on_convert: isChecked });
-    showToast(isChecked ? 'Cerrar ventana al convertir: ACTIVADO' : 'Cerrar ventana al convertir: DESACTIVADO');
+    const updated = await postConfigPatch({ on_convert_action: safeVal });
+    const finalVal = updated.on_convert_action || safeVal;
+    sel.value = finalVal;
+    const labels = {
+      none: 'Al convertir: No cerrar ventana',
+      minimize: 'Al convertir: Minimizar ventana',
+      close: 'Al convertir: Cerrar ventana'
+    };
+    showToast(labels[finalVal] || labels.none);
   } catch (err) {
-    console.error('Error guardando cierre al convertir:', err);
-    showToast('No se pudo guardar la configuración de cierre automático');
+    console.error('Error guardando acción al convertir:', err);
+    showToast('No se pudo guardar la acción al convertir');
+  }
+}
+
+async function toggleTocCollapsedDefault() {
+  const toggle = document.getElementById('tocCollapsedToggle');
+  if (!toggle) return;
+  const isChecked = toggle.checked;
+  currentConfig.toc_collapsed = isChecked;
+  try {
+    await postConfigPatch({ toc_collapsed: isChecked });
+    showToast(isChecked ? 'Iniciar índice comprimido: ACTIVADO' : 'Iniciar índice comprimido: DESACTIVADO');
+  } catch (err) {
+    console.error('Error guardando estado inicial del índice:', err);
+    showToast('No se pudo guardar el estado inicial del índice');
   }
 }
 
@@ -537,6 +568,14 @@ async function runManualCleanup() {
   } catch (err) {
     console.error('Error ejecutando limpieza manual:', err);
     showToast('Error de comunicación al limpiar biblioteca');
+  }
+}
+
+async function minimizeAppWindow() {
+  try {
+    await fetch('/api/minimize-window', { method: 'POST' });
+  } catch (e) {
+    console.warn('Aviso minimizando ventana vía API:', e);
   }
 }
 
@@ -703,6 +742,7 @@ async function performConversion() {
 
   const readCodeToggle = document.getElementById('readCodeAloudToggle');
   const tocLevelSelect = document.getElementById('tocMaxLevelSelect');
+  const tocCollapsedToggle = document.getElementById('tocCollapsedToggle');
   const fontSizeSelect = document.getElementById('outputFontSizeSelect');
   const wideModeToggle = document.getElementById('wideModeToggle');
   const parsedTocLevel = tocLevelSelect ? parseInt(tocLevelSelect.value, 10) : NaN;
@@ -711,6 +751,7 @@ async function performConversion() {
     auto_open: document.getElementById('autoOpenToggle').checked,
     read_code_aloud: readCodeToggle ? readCodeToggle.checked : !!currentConfig.read_code_aloud,
     toc_max_level: Number.isFinite(parsedTocLevel) ? parsedTocLevel : (currentConfig.toc_max_level ?? 4),
+    toc_collapsed: tocCollapsedToggle ? tocCollapsedToggle.checked : !!currentConfig.toc_collapsed,
     output_font_size: fontSizeSelect ? fontSizeSelect.value : (currentConfig.output_font_size || 'md'),
     wide_mode: wideModeToggle ? wideModeToggle.checked : !!currentConfig.wide_mode
   };
@@ -756,9 +797,14 @@ async function performConversion() {
       } else {
         showToast('¡HTML generado exitosamente!');
       }
-      const closeToggle = document.getElementById('closeOnConvertToggle');
-      if (closeToggle && closeToggle.checked) {
+      const actionSelect = document.getElementById('onConvertActionSelect');
+      const action = actionSelect
+        ? actionSelect.value
+        : (currentConfig.on_convert_action || (currentConfig.close_on_convert ? 'close' : 'none'));
+      if (action === 'close') {
         setTimeout(closeAppWindow, 250);
+      } else if (action === 'minimize') {
+        setTimeout(minimizeAppWindow, 250);
       }
       loadConfig();
     } else {

@@ -37,6 +37,30 @@ DEFAULT_CONFIG_FILE = PROJECT_ROOT / "config.json"
 DEFAULT_TEMPLATE_FILE = PROJECT_ROOT / "config.template.json"
 DEFAULT_LIBRARY_ROOT = Path.home() / "Downloads" / "Markdown_HTML_Library"
 
+VALID_ON_CONVERT_ACTIONS = ("none", "minimize", "close")
+DEFAULT_ON_CONVERT_ACTION = "none"
+_ON_CONVERT_ACTION_ALIASES: Dict[str, str] = {
+    "none": "none",
+    "no cerrar": "none",
+    "keep": "none",
+    "keep_open": "none",
+    "mantener": "none",
+    "minimize": "minimize",
+    "minimizar": "minimize",
+    "close": "close",
+    "cerrar": "close",
+}
+
+
+def normalize_on_convert_action(value: Any, fallback_close_on_convert: bool = False) -> str:
+    """Normalizes configured post-conversion window action into ('none'|'minimize'|'close')."""
+    if isinstance(value, bool) or not isinstance(value, str):
+        return "close" if fallback_close_on_convert else DEFAULT_ON_CONVERT_ACTION
+    return _ON_CONVERT_ACTION_ALIASES.get(
+        value.strip().lower(),
+        "close" if fallback_close_on_convert else DEFAULT_ON_CONVERT_ACTION,
+    )
+
 _IO_RETRY_ATTEMPTS = 6
 _IO_RETRY_BASE_DELAY = 0.02
 
@@ -163,9 +187,11 @@ class JsonConfigRepository:
             config: Dict[str, Any] = {
                 "root_dir": str(default_root),
                 "auto_open": True,
+                "on_convert_action": DEFAULT_ON_CONVERT_ACTION,
                 "close_on_convert": False,
                 "read_code_aloud": False,
                 "toc_max_level": DEFAULT_TOC_MAX_LEVEL,
+                "toc_collapsed": False,
                 "output_font_size": DEFAULT_FONT_SIZE,
                 "wide_mode": False,
                 "system_tray_enabled": True,
@@ -179,36 +205,43 @@ class JsonConfigRepository:
 
             existed_before = config_file.exists()
             raw_loaded: Optional[Dict[str, Any]] = None
+            loaded_has_action = False
             recovered_from_corruption = False
             can_persist = True
 
             if not existed_before and template_file.exists():
                 tpl_data, tpl_err = _read_json_dict_with_retry(template_file)
                 if tpl_err is None and tpl_data is not None:
+                    loaded_has_action = "on_convert_action" in tpl_data
                     config.update(tpl_data)
 
             if existed_before:
                 loaded, err_kind = _read_json_dict_with_retry(config_file)
                 if err_kind is None and loaded is not None:
                     raw_loaded = copy.deepcopy(loaded)
+                    loaded_has_action = "on_convert_action" in loaded
                     config.update(loaded)
                 elif err_kind == "missing":
                     existed_before = False
                     if template_file.exists():
                         tpl_data, tpl_err = _read_json_dict_with_retry(template_file)
                         if tpl_err is None and tpl_data is not None:
+                            loaded_has_action = "on_convert_action" in tpl_data
                             config.update(tpl_data)
                 elif err_kind == "io_error":
                     # Never overwrite config.json when an OS/antivirus lock prevented reading it.
                     can_persist = False
                     bak_data = self._load_backup_data(config_file)
                     if bak_data is not None:
+                        loaded_has_action = "on_convert_action" in bak_data
                         config.update(bak_data)
                         log_debug(
                             "Aviso: config.json bloqueado temporalmente; usando respaldo sin sobrescribir."
                         )
                     elif cache_key in self._last_known_good:
-                        config.update(copy.deepcopy(self._last_known_good[cache_key]))
+                        cached_copy = copy.deepcopy(self._last_known_good[cache_key])
+                        loaded_has_action = "on_convert_action" in cached_copy
+                        config.update(cached_copy)
                         log_debug(
                             "Aviso: config.json bloqueado temporalmente; usando copia en memoria sin sobrescribir."
                         )
@@ -223,6 +256,7 @@ class JsonConfigRepository:
                     )
                     bak_data = self._load_backup_data(config_file)
                     if bak_data is not None:
+                        loaded_has_action = "on_convert_action" in bak_data
                         config.update(bak_data)
                         log_debug("Configuración recuperada exitosamente desde config.json.bak.")
                     else:
@@ -230,10 +264,24 @@ class JsonConfigRepository:
                             "Aviso: No hay respaldo válido para config.json; usando valores predeterminados."
                         )
 
+            if not loaded_has_action:
+                config["on_convert_action"] = (
+                    "close"
+                    if bool(config.get("close_on_convert", False))
+                    else DEFAULT_ON_CONVERT_ACTION
+                )
+            else:
+                normalized_action = normalize_on_convert_action(config.get("on_convert_action"))
+                if normalized_action == "none" and config.get("close_on_convert") is True:
+                    normalized_action = "close"
+                config["on_convert_action"] = normalized_action
+            config["close_on_convert"] = config["on_convert_action"] == "close"
+
             config["auto_cleanup_enabled"] = bool(config.get("auto_cleanup_enabled", False))
             config["toc_max_level"] = normalize_toc_max_level(
                 config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL)
             )
+            config["toc_collapsed"] = bool(config.get("toc_collapsed", False))
             config["output_font_size"] = normalize_font_size(
                 config.get("output_font_size", DEFAULT_FONT_SIZE)
             )

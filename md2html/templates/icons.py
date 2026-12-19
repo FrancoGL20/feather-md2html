@@ -105,6 +105,14 @@ ICON_TOC_HIDE = (
     '<polyline points="9 9 12 12 9 15"></polyline></svg>'
 )
 
+ICON_TOC_PIN = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>'
+    '<line x1="15" y1="3" x2="15" y2="21"></line>'
+    '<polyline points="11 9 8 12 11 15"></polyline></svg>'
+)
+
 ICON_FONT_SIZE = (
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'

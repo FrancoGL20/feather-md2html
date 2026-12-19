@@ -113,8 +113,10 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn('class="sidebar"', body_text)
         self.assertIn("settingsBtn", body_text)
         self.assertIn("preferencesPopover", body_text)
+        self.assertIn("onConvertActionSelect", body_text)
         self.assertIn("readCodeAloudToggle", body_text)
         self.assertIn("tocMaxLevelSelect", body_text)
+        self.assertIn("tocCollapsedToggle", body_text)
         self.assertIn("autoCleanupToggle", body_text)
         self.assertIn("maxSizeMbInput", body_text)
         self.assertIn("cleanupMarginMbInput", body_text)
@@ -232,6 +234,62 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertTrue(data.get("success"))
         self.assertTrue(data.get("closed"))
         mock_close.assert_called_once()
+
+    @patch("app.minimize_app_window", return_value=True)
+    def test_post_minimize_window(self, mock_minimize):
+        status, _, data = self._http_post_json("/api/minimize-window")
+        self.assertEqual(status, 200)
+        self.assertTrue(data.get("success"))
+        self.assertTrue(data.get("minimized"))
+        mock_minimize.assert_called_once()
+
+    def test_post_config_updates_on_convert_action_and_syncs_close_on_convert(self):
+        status1, _, data1 = self._http_post_json("/api/config", {"on_convert_action": "minimize"})
+        self.assertEqual(status1, 200)
+        self.assertEqual(data1.get("on_convert_action"), "minimize")
+        self.assertFalse(data1.get("close_on_convert"))
+        saved1 = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertEqual(saved1.get("on_convert_action"), "minimize")
+        self.assertFalse(saved1.get("close_on_convert"))
+
+        status2, _, data2 = self._http_post_json("/api/config", {"on_convert_action": "close"})
+        self.assertEqual(status2, 200)
+        self.assertEqual(data2.get("on_convert_action"), "close")
+        self.assertTrue(data2.get("close_on_convert"))
+
+        status3, _, data3 = self._http_post_json("/api/config", {"on_convert_action": "none"})
+        self.assertEqual(status3, 200)
+        self.assertEqual(data3.get("on_convert_action"), "none")
+        self.assertFalse(data3.get("close_on_convert"))
+
+    def test_post_config_updates_toc_collapsed_and_applies_to_conversion(self):
+        status_cfg, _, cfg_data = self._http_post_json("/api/config", {"toc_collapsed": True})
+        self.assertEqual(status_cfg, 200)
+        self.assertTrue(cfg_data.get("toc_collapsed"))
+        saved_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertTrue(saved_cfg.get("toc_collapsed"))
+
+        md = "# Título\n\n## A\n\n## B\n\n## C\n"
+        status_conv, _, conv_data = self._http_post_json("/api/convert", {
+            "text": md,
+            "custom_title": "Doc Índice Comprimido",
+            "auto_open": False,
+        })
+        self.assertEqual(status_conv, 200)
+        html_out = Path(conv_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('class="toc-hidden"', html_out)
+        self.assertIn('data-default-toc-hidden="true"', html_out)
+
+        status_ovr, _, ovr_data = self._http_post_json("/api/convert", {
+            "text": md,
+            "custom_title": "Doc Índice Abierto Override",
+            "toc_collapsed": False,
+            "auto_open": False,
+        })
+        self.assertEqual(status_ovr, 200)
+        html_ovr = Path(ovr_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-default-toc-hidden="false"', html_ovr)
+        self.assertNotIn('class="toc-hidden"', html_ovr)
 
     def test_post_config_updates_close_on_convert(self):
         status, _, data = self._http_post_json("/api/config", {"close_on_convert": True})
@@ -736,6 +794,10 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn("application/javascript", headers_js.get("Content-Type", ""))
         js_text = body_js.decode("utf-8")
         self.assertIn("performConversion", js_text)
+        self.assertIn("saveOnConvertAction", js_text)
+        self.assertIn("minimizeAppWindow", js_text)
+        self.assertIn("toggleTocCollapsedDefault", js_text)
+        self.assertIn("/api/minimize-window", js_text)
         self.assertIn("togglePreferencesPopover", js_text)
         self.assertIn("toggleReadCodeAloud", js_text)
         self.assertIn("read_code_aloud", js_text)

@@ -33,16 +33,28 @@ def get_math_styles() -> str:
     return "\n" + _read_template_file("styles/math.css")
 
 
+def get_code_styles() -> str:
+    """Returns CSS styles for fenced code blocks, wrapping gutter, and syntax highlighting."""
+    return "\n" + _read_template_file("styles/code.css")
+
+
+def get_mermaid_styles() -> str:
+    """Returns CSS styles for interactive Mermaid diagram cards."""
+    return "\n" + _read_template_file("styles/mermaid.css")
+
+
 def get_document_base_styles() -> str:
-    """Returns base document CSS without MathJax rules."""
+    """Returns base document CSS without code blocks, Mermaid, or MathJax rules."""
     return "\n" + _read_template_file("styles/document.css")
 
 
 def get_common_styles() -> str:
-    """Returns combined base document CSS and MathJax CSS."""
+    """Returns combined base document CSS, code CSS, Mermaid CSS, and MathJax CSS."""
     doc_css = _read_template_file("styles/document.css")
+    code_css = get_code_styles()
+    mermaid_css = get_mermaid_styles()
     math_css = get_math_styles()
-    return "\n" + doc_css + math_css
+    return "\n" + doc_css + code_css + mermaid_css + math_css
 
 
 def get_catalog_styles() -> str:
