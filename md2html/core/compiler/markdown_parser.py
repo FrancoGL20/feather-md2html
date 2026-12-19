@@ -41,6 +41,7 @@ from md2html.templates.icons import (
     ICON_EXPORT,
     ICON_EXTERNAL,
     ICON_TOC_HIDE,
+    ICON_TOC_PIN,
     ICON_WRAP,
 )
 
@@ -629,14 +630,22 @@ def parse_markdown(
             f'  <details class="toc-box" open>\n'
             f'    <summary class="toc-header">\n'
             f'      <span class="toc-title ui-text" data-ui-text="En esta página"></span>\n'
-            f'      <button type="button" class="toc-hide-btn" '
+            f'      <div class="toc-header-actions">\n'
+            f'        <button type="button" class="toc-pin-btn" '
+            f'onclick="toggleTocVisibility(true, event)" '
+            f'title="Fijar índice lateral" '
+            f'aria-label="Fijar índice lateral">{ICON_TOC_PIN}</button>\n'
+            f'        <button type="button" class="toc-hide-btn" '
             f'onclick="toggleTocVisibility(false, event)" '
-            f'title="Ocultar índice de contenido" '
-            f'aria-label="Ocultar índice de contenido">{ICON_TOC_HIDE}</button>\n'
+            f'title="Comprimir índice de contenido" '
+            f'aria-label="Comprimir índice de contenido">{ICON_TOC_HIDE}</button>\n'
+            f'      </div>\n'
             f'    </summary>\n'
             f'    <nav class="toc-nav"><ul>{"".join(toc_li)}</ul></nav>\n'
             f"  </details>\n"
-            f"</aside>"
+            f"</aside>\n"
+            f'<div class="toc-minimap" id="toc-minimap" aria-hidden="true" tabindex="0" '
+            f'title="Índice de contenido (pasa el cursor para navegar)"></div>'
         )
         toc_html = math_ctx.restore_html(toc_html)
     else:

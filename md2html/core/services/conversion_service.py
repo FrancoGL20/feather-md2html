@@ -31,11 +31,13 @@ from md2html.templates.icons import (
     ICON_WIDE_MODE,
 )
 from md2html.templates.loader import (
-    get_common_styles,
+    get_code_styles,
     get_document_base_styles,
     get_html_doc_template,
+    get_math_styles,
     get_mermaid_client_js,
     get_mermaid_runtime_code,
+    get_mermaid_styles,
 )
 
 VALID_FONT_SIZES = ("xs", "sm", "md", "lg", "xl")
@@ -102,6 +104,7 @@ def convert_and_update_library(
     toc_max_level: int = DEFAULT_TOC_MAX_LEVEL,
     output_font_size: str = DEFAULT_FONT_SIZE,
     wide_mode: bool = False,
+    toc_collapsed: bool = False,
 ) -> Dict[str, Any]:
     """
     Compiles Markdown to a standalone HTML document, persists it to root_dir_str,
@@ -159,13 +162,21 @@ def convert_and_update_library(
     if parsed.get("has_math"):
         math_injection = generate_math_scripts()
 
+    has_toc = bool(parsed.get("toc"))
+    safe_toc_collapsed = bool(toc_collapsed) and has_toc
+
     toc_toggle = ""
-    if parsed.get("toc"):
+    if has_toc:
+        toc_active_cls = "" if safe_toc_collapsed else " active"
+        toc_aria_pressed = "false" if safe_toc_collapsed else "true"
+        toc_btn_title = (
+            "Mostrar índice de contenido" if safe_toc_collapsed else "Ocultar índice de contenido"
+        )
         toc_toggle = (
-            f'<button type="button" class="theme-toggle-btn toc-toggle-btn active" id="toc-toggle-btn" '
+            f'<button type="button" class="theme-toggle-btn toc-toggle-btn{toc_active_cls}" id="toc-toggle-btn" '
             f'onclick="toggleTocVisibility()" '
-            f'aria-pressed="true" '
-            f'title="Ocultar índice de contenido">\n'
+            f'aria-pressed="{toc_aria_pressed}" '
+            f'title="{toc_btn_title}">\n'
             f"          {ICON_TOC}\n"
             f'          <span class="ui-text" data-ui-text="Índice"></span>\n'
             f"        </button>"
@@ -190,21 +201,34 @@ def convert_and_update_library(
 
     safe_font_size = normalize_font_size(output_font_size)
     safe_wide_mode = bool(wide_mode)
-    html_wide_attr = ' class="wide-mode"' if safe_wide_mode else ""
+    html_classes = []
+    if safe_wide_mode:
+        html_classes.append("wide-mode")
+    if safe_toc_collapsed:
+        html_classes.append("toc-hidden")
+    html_class_attr = f' class="{" ".join(html_classes)}"' if html_classes else ""
     default_wide = "true" if safe_wide_mode else "false"
+    default_toc_hidden = "true" if safe_toc_collapsed else "false"
     wide_active_cls = " active" if safe_wide_mode else ""
     wide_aria_pressed = "true" if safe_wide_mode else "false"
     wide_title = "Volver al ancho estándar" if safe_wide_mode else "Activar ancho completo"
 
-    raw_styles = get_common_styles() if parsed.get("has_math") else get_document_base_styles()
+    raw_styles = get_document_base_styles()
+    if parsed.get("has_code") or parsed.get("has_mermaid"):
+        raw_styles += get_code_styles()
+    if parsed.get("has_mermaid"):
+        raw_styles += get_mermaid_styles()
+    if parsed.get("has_math"):
+        raw_styles += get_math_styles()
     template = _compact_template(get_html_doc_template())
     html_out = template.format(
         title=escape(final_title),
         styles=_compact_css(raw_styles),
-        html_wide_attr=html_wide_attr,
+        html_class_attr=html_class_attr,
         font_size=safe_font_size,
         font_size_label=FONT_SIZE_LABELS[safe_font_size],
         default_wide=default_wide,
+        default_toc_hidden=default_toc_hidden,
         wide_active_cls=wide_active_cls,
         wide_aria_pressed=wide_aria_pressed,
         wide_title=wide_title,
