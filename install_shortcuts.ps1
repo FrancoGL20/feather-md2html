@@ -1,5 +1,6 @@
 param(
     [string]$AppDirectory = "",
+    [string]$Hotkey = "",
     [switch]$Uninstall
 )
 
@@ -13,6 +14,10 @@ $startLnk = Join-Path $programsPath "Markdown to HTML.lnk"
 
 # 1. Modo Desinstalacion
 if ($Uninstall) {
+    $runKeyPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+    if (Test-Path $runKeyPath) {
+        Remove-ItemProperty -Path $runKeyPath -Name "MarkdownToHTML_App" -ErrorAction SilentlyContinue
+    }
     $removed = 0
     if (Test-Path $desktopLnk) {
         Remove-Item -Path $desktopLnk -Force -ErrorAction SilentlyContinue
@@ -89,6 +94,9 @@ $shortcut.Description = "Conversor de Markdown a HTML Ultraligero y Rapido"
 if (Test-Path $icoPath) {
     $shortcut.IconLocation = "$icoPath,0"
 }
+if ($Hotkey -and $Hotkey.Trim().Length -gt 0) {
+    $shortcut.Hotkey = $Hotkey.Trim()
+}
 $shortcut.Save()
 Write-Output "Acceso directo en Escritorio creado: $desktopLnk"
 
@@ -100,6 +108,9 @@ $startShortcut.WorkingDirectory = $appDir
 $startShortcut.Description = "Conversor de Markdown a HTML Ultraligero y Rapido"
 if (Test-Path $icoPath) {
     $startShortcut.IconLocation = "$icoPath,0"
+}
+if ($Hotkey -and $Hotkey.Trim().Length -gt 0) {
+    $startShortcut.Hotkey = $Hotkey.Trim()
 }
 $startShortcut.Save()
 Write-Output "Acceso directo en Menu Inicio creado: $startLnk"

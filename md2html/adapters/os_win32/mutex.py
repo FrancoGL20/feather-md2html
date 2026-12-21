@@ -18,6 +18,7 @@ DEFAULT_PORT = 51870
 def acquire_single_instance_lock(
     mutex_name: str = SINGLE_INSTANCE_MUTEX_NAME,
     wake_port: int = DEFAULT_PORT,
+    wake_endpoint: str = "/api/open-app",
 ) -> Any:
     """
     Acquires a Windows Named Mutex. If another instance already holds the lock,
@@ -35,10 +36,13 @@ def acquire_single_instance_lock(
         mutex = kernel32.CreateMutexW(None, True, mutex_name)
         last_err = kernel32.GetLastError()
         if last_err == ERROR_ALREADY_EXISTS:
-            log_debug("Instancia previa detectada mediante Named Mutex. Despertando app existente...")
+            log_debug(
+                f"Instancia previa detectada mediante Named Mutex. Llamando {wake_endpoint}..."
+            )
+            endpoint = wake_endpoint if wake_endpoint.startswith("/") else f"/{wake_endpoint}"
             try:
                 req = urllib.request.Request(
-                    f"http://127.0.0.1:{wake_port}/api/open-app",
+                    f"http://127.0.0.1:{wake_port}{endpoint}",
                     data=b"{}",
                     headers={"Content-Type": "application/json"},
                 )
