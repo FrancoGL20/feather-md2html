@@ -954,6 +954,129 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         w, h, x, y = geom
         self.assertEqual((w, h, x, y), (750, 680, 100, 50))
 
+    def test_get_hotkeys_status_endpoint(self):
+        with patch("app.is_autostart_enabled", return_value=False):
+            status, _headers, data = self._http_get("/api/hotkeys-status")
+        self.assertEqual(status, 200)
+        parsed = json.loads(data.decode("utf-8"))
+        self.assertIn("enabled", parsed)
+        self.assertIn("hotkeys", parsed)
+        self.assertIn("open_app", parsed["hotkeys"])
+        self.assertIn("convert_clipboard", parsed["hotkeys"])
+        self.assertFalse(parsed["autostart_active"])
+
+    def test_post_convert_clipboard_silent_empty_and_window_modes(self):
+        # 1. Portapapeles vacío en modo silencioso -> 400
+        with patch("app.get_clipboard_text", return_value="   "):
+            status, _headers, data = self._http_post_json("/api/convert-clipboard", {"mode": "silent"})
+        self.assertEqual(status, 400)
+        self.assertFalse(data["success"])
+        self.assertIn("vacío", data["error"].lower())
+
+        # 2. Conversión silenciosa exitosa
+        with (
+            patch("app.get_clipboard_text", return_value="# Nota Rápida\nContenido vía atajo."),
+            patch("app.webbrowser.open") as mock_open,
+        ):
+            status, _headers, data = self._http_post_json("/api/convert-clipboard", {"mode": "silent"})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["success"])
+        self.assertEqual(data["mode"], "silent")
+        self.assertTrue(Path(data["file_path"]).exists())
+        mock_open.assert_called_once()
+
+        # 3. Modo ventana encola pending_action y heartbeat la entrega una sola vez
+        with patch("app.open_app_window", return_value=True) as mock_open_app:
+            status_w, _h, data_w = self._http_post_json("/api/convert-clipboard", {"mode": "window"})
+        self.assertEqual(status_w, 200)
+        self.assertTrue(data_w["dispatched"])
+        mock_open_app.assert_called_once()
+
+        hb_status, _h, hb_data = self._http_post_json("/api/heartbeat", {})
+        self.assertEqual(hb_status, 200)
+        self.assertIn("pending_action", hb_data)
+        self.assertEqual(hb_data["pending_action"]["action"], "paste_and_convert")
+
+        # Segundo heartbeat ya no devuelve la acción
+        _hb2, _h, hb2_data = self._http_post_json("/api/heartbeat", {})
+        self.assertNotIn("pending_action", hb2_data)
+
+    def test_post_config_hotkeys_validation_and_runtime_status_not_persisted(self):
+        # 1. Rechazar combinación duplicada con 400
+        bad_status, _h, bad_data = self._http_post_json(
+            "/api/config",
+            {"hotkey_open_app": "Ctrl+Alt+K", "hotkey_convert_clipboard": "Ctrl+Alt+K"},
+        )
+        self.assertEqual(bad_status, 400)
+        self.assertIn("misma", bad_data["error"].lower())
+
+        # 2. Rechazar combinación insegura con 400
+        unsafe_status, _h, _unsafe_data = self._http_post_json(
+            "/api/config",
+            {"hotkey_open_app": "Ctrl+C"},
+        )
+        self.assertEqual(unsafe_status, 400)
+
+        # 3. Guardar válido mockeando registro/lnk y verificar que runtime_status no se guarda en disco
+        with (
+            patch("app.set_autostart_enabled", return_value=(True, None)) as mock_auto,
+            patch(
+                "app.sync_lnk_hotkeys",
+                return_value={"success": True, "updated": 2, "hotkey": "Ctrl+Alt+K", "error": None},
+            ) as mock_lnk,
+            patch("app.is_autostart_enabled", return_value=True),
+        ):
+            ok_status, _h, ok_data = self._http_post_json(
+                "/api/config",
+                {
+                    "global_hotkeys_enabled": True,
+                    "hotkey_open_app": "alt+ctrl+k",
+                    "hotkey_convert_clipboard": "Ctrl+Alt+Shift+K",
+                    "hotkey_convert_mode": "window",
+                    "start_with_windows": True,
+                    "shortcut_lnk_hotkey_enabled": True,
+                },
+            )
+        self.assertEqual(ok_status, 200)
+        self.assertEqual(ok_data["hotkey_open_app"], "Ctrl+Alt+K")
+        self.assertEqual(ok_data["hotkey_convert_mode"], "window")
+        self.assertIn("runtime_status", ok_data)
+        mock_auto.assert_called_once()
+        mock_lnk.assert_called_once_with("Ctrl+Alt+K", enabled=True)
+
+        disk_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertNotIn("runtime_status", disk_cfg)
+        self.assertEqual(disk_cfg["hotkey_open_app"], "Ctrl+Alt+K")
+
+    def test_spa_contains_hotkey_controls_modal_and_shortcuts(self):
+        status_html, _h, body_html = self._http_get("/")
+        self.assertEqual(status_html, 200)
+        html = body_html.decode("utf-8")
+        for needle in (
+            "shortcutsHelpBtn",
+            "globalHotkeysToggle",
+            "hotkeyOpenAppBtn",
+            "hotkeyConvertClipboardBtn",
+            "hotkeyConvertModeSelect",
+            "startWithWindowsToggle",
+            "shortcutLnkHotkeyToggle",
+            "resetHotkeysBtn",
+            "shortcutsModal",
+        ):
+            self.assertIn(needle, html, f"Falta control UI {needle}")
+
+        status_js, _h, body_js = self._http_get("/app.js")
+        self.assertEqual(status_js, 200)
+        js = body_js.decode("utf-8")
+        for snippet in (
+            "startHotkeyRecording",
+            "handlePendingUiAction",
+            "toggleShortcutsModal",
+            "e.key === 'F1'",
+            "paste_and_convert",
+        ):
+            self.assertIn(snippet, js, f"Falta lógica JS {snippet}")
+
 
 if __name__ == "__main__":
     unittest.main()

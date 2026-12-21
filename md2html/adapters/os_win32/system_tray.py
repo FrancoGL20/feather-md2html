@@ -60,6 +60,7 @@ ID_MENU_OPEN_APP = 1001
 ID_MENU_OPEN_FOLDER = 1002
 ID_MENU_OPEN_INDEX = 1003
 ID_MENU_QUIT = 1004
+ID_MENU_CONVERT_CLIPBOARD = 1005
 
 # Periodic self-healing: Explorer can silently drop notification icons (restarts, sleep/resume,
 # session lock, display changes) without delivering TaskbarCreated to the hidden window.
@@ -253,6 +254,7 @@ class TrayManager:
         on_open_index: Optional[Callable[[], None]] = None,
         on_quit: Optional[Callable[[], None]] = None,
         log_callback: Optional[Callable[[str], None]] = None,
+        on_convert_clipboard: Optional[Callable[[], None]] = None,
     ) -> None:
         self.icon_path = Path(icon_path) if icon_path else None
         self.tooltip = tooltip[:127]
@@ -260,6 +262,7 @@ class TrayManager:
         self.on_open_folder = on_open_folder
         self.on_open_index = on_open_index
         self.on_quit = on_quit
+        self.on_convert_clipboard = on_convert_clipboard
         self.log_callback = log_callback or (lambda msg: None)
 
         self.hwnd: Optional[int] = None
@@ -386,6 +389,12 @@ class TrayManager:
         try:
             user32.AppendMenuW(hmenu, MF_STRING, ID_MENU_OPEN_APP, "📌 Abrir Markdown to HTML")
             user32.SetMenuDefaultItem(hmenu, ID_MENU_OPEN_APP, MF_BYCOMMAND)
+            user32.AppendMenuW(
+                hmenu,
+                MF_STRING,
+                ID_MENU_CONVERT_CLIPBOARD,
+                "⚡ Convertir Portapapeles",
+            )
             user32.AppendMenuW(hmenu, MF_STRING, ID_MENU_OPEN_FOLDER, "📂 Abrir Carpeta de Documentos")
             user32.AppendMenuW(hmenu, MF_STRING, ID_MENU_OPEN_INDEX, "📚 Ver Biblioteca (index.html)")
             user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
@@ -424,6 +433,9 @@ class TrayManager:
             cmd_id = wintypes.LOWORD(wparam) if hasattr(wintypes, "LOWORD") else (wparam & 0xFFFF)
             if cmd_id == ID_MENU_OPEN_APP:
                 self._dispatch_callback(self.on_open_app)
+                return 0
+            if cmd_id == ID_MENU_CONVERT_CLIPBOARD:
+                self._dispatch_callback(self.on_convert_clipboard)
                 return 0
             if cmd_id == ID_MENU_OPEN_FOLDER:
                 self._dispatch_callback(self.on_open_folder)

@@ -1,3 +1,6 @@
+const DEFAULT_HOTKEY_OPEN_APP = 'Ctrl+Alt+M';
+const DEFAULT_HOTKEY_CONVERT_CLIPBOARD = 'Ctrl+Alt+Shift+M';
+
 let currentConfig = {
   root_dir: '',
   auto_open: true,
@@ -8,10 +11,19 @@ let currentConfig = {
   toc_collapsed: false,
   output_font_size: 'md',
   wide_mode: false,
+  global_hotkeys_enabled: true,
+  hotkey_open_app: DEFAULT_HOTKEY_OPEN_APP,
+  hotkey_convert_clipboard: DEFAULT_HOTKEY_CONVERT_CLIPBOARD,
+  hotkey_convert_mode: 'silent',
+  start_with_windows: false,
+  shortcut_lnk_hotkey_enabled: false,
   auto_cleanup_enabled: false,
   max_library_size_mb: 100,
   cleanup_margin_mb: 5
 };
+let currentHotkeysStatus = null;
+let recordingHotkeyField = null;
+let lastHandledActionId = 0;
 let currentLibraryStats = { doc_count: 0, total_bytes: 0, total_mb: 0, total_size_label: '0 KB' };
 let activeTab = 'text';
 let selectedFilePath = '';
@@ -111,7 +123,135 @@ function applyConfigToControls(data) {
   if (marginInput && document.activeElement !== marginInput) {
     marginInput.value = data.cleanup_margin_mb ?? 5;
   }
+  const globalHotkeysToggle = document.getElementById('globalHotkeysToggle');
+  if (globalHotkeysToggle) {
+    globalHotkeysToggle.checked = data.global_hotkeys_enabled !== false;
+  }
+  const hotkeyModeSelect = document.getElementById('hotkeyConvertModeSelect');
+  if (hotkeyModeSelect && document.activeElement !== hotkeyModeSelect) {
+    hotkeyModeSelect.value = data.hotkey_convert_mode === 'window' ? 'window' : 'silent';
+  }
+  const startWithWinToggle = document.getElementById('startWithWindowsToggle');
+  if (startWithWinToggle) {
+    startWithWinToggle.checked = !!data.start_with_windows;
+  }
+  const lnkHotkeyToggle = document.getElementById('shortcutLnkHotkeyToggle');
+  if (lnkHotkeyToggle) {
+    lnkHotkeyToggle.checked = !!data.shortcut_lnk_hotkey_enabled;
+  }
+  renderHotkeyButtons();
   updateStorageHint();
+  loadHotkeysStatus();
+}
+
+function renderHotkeyButtons() {
+  const openBtn = document.getElementById('hotkeyOpenAppBtn');
+  if (openBtn && recordingHotkeyField !== 'hotkey_open_app') {
+    const val = currentConfig.hotkey_open_app || '';
+    openBtn.textContent = val || 'Sin asignar';
+    openBtn.classList.toggle('empty', !val);
+  }
+  const convBtn = document.getElementById('hotkeyConvertClipboardBtn');
+  if (convBtn && recordingHotkeyField !== 'hotkey_convert_clipboard') {
+    const val = currentConfig.hotkey_convert_clipboard || '';
+    convBtn.textContent = val || 'Sin asignar';
+    convBtn.classList.toggle('empty', !val);
+  }
+  renderShortcutsModalGlobalRows();
+}
+
+function _applyHotkeyStatusBadge(badgeId, btnId, info, globalEnabled, combo) {
+  const badge = document.getElementById(badgeId);
+  const btn = document.getElementById(btnId);
+  if (btn) btn.classList.remove('conflict');
+  if (!badge) return;
+
+  badge.classList.remove('ok', 'conflict', 'muted');
+  if (!globalEnabled) {
+    badge.textContent = 'Pausado';
+    badge.classList.add('muted');
+    return;
+  }
+  if (!combo) {
+    badge.textContent = 'Sin asignar';
+    badge.classList.add('muted');
+    return;
+  }
+  if (!info) {
+    badge.textContent = '—';
+    badge.classList.add('muted');
+    return;
+  }
+  if (info.registered) {
+    badge.textContent = 'Activo';
+    badge.classList.add('ok');
+  } else if (info.handled_by_lnk) {
+    badge.textContent = 'Vía .lnk';
+    badge.classList.add('ok');
+  } else if (info.error === 'conflict') {
+    badge.textContent = 'En uso';
+    badge.classList.add('conflict');
+    if (btn) btn.classList.add('conflict');
+  } else if (info.error) {
+    badge.textContent = 'Error';
+    badge.classList.add('conflict');
+    if (btn) btn.classList.add('conflict');
+  } else {
+    badge.textContent = 'Inactivo';
+    badge.classList.add('muted');
+  }
+}
+
+function renderHotkeysStatus(statusData) {
+  if (!statusData) return;
+  currentHotkeysStatus = statusData;
+  const globalEnabled = statusData.enabled !== false;
+  const hk = statusData.hotkeys || {};
+
+  _applyHotkeyStatusBadge(
+    'hotkeyOpenAppStatus',
+    'hotkeyOpenAppBtn',
+    hk.open_app,
+    globalEnabled,
+    currentConfig.hotkey_open_app || ''
+  );
+  _applyHotkeyStatusBadge(
+    'hotkeyConvertClipboardStatus',
+    'hotkeyConvertClipboardBtn',
+    hk.convert_clipboard,
+    globalEnabled,
+    currentConfig.hotkey_convert_clipboard || ''
+  );
+
+  const summary = document.getElementById('hotkeysSummaryBadge');
+  if (summary) {
+    summary.classList.remove('over-limit');
+    if (!globalEnabled) {
+      summary.textContent = 'Off';
+    } else {
+      const states = [hk.open_app, hk.convert_clipboard].filter(Boolean);
+      const hasConflict = states.some(s => s.error === 'conflict' && !s.handled_by_lnk);
+      const activeCount = states.filter(s => s.registered || s.handled_by_lnk).length;
+      if (hasConflict) {
+        summary.textContent = 'Conflicto';
+        summary.classList.add('over-limit');
+      } else {
+        summary.textContent = `${activeCount} activos`;
+      }
+    }
+  }
+  renderShortcutsModalGlobalRows();
+}
+
+async function loadHotkeysStatus() {
+  try {
+    const res = await fetchWithRetry('/api/hotkeys-status');
+    if (!res.ok) return;
+    const statusData = await res.json();
+    renderHotkeysStatus(statusData);
+  } catch (err) {
+    console.warn('No se pudo cargar estado de atajos globales:', err);
+  }
 }
 
 function postConfigPatch(patch) {
@@ -125,11 +265,21 @@ function postConfigPatch(patch) {
         body: JSON.stringify(patch)
       });
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const errBody = await res.json();
+          if (errBody && errBody.error) errMsg = errBody.error;
+        } catch (e) {}
+        throw new Error(errMsg);
       }
       const updated = await res.json();
+      const runtimeStatus = updated.runtime_status || null;
+      delete updated.runtime_status;
       currentConfig = updated;
-      return updated;
+      if (runtimeStatus) {
+        renderHotkeysStatus(runtimeStatus);
+      }
+      return { ...updated, runtime_status: runtimeStatus };
     } finally {
       pendingConfigSaves = Math.max(0, pendingConfigSaves - 1);
     }
@@ -603,10 +753,239 @@ function togglePreferencesPopover(event) {
 function closePreferencesPopover() {
   const pop = document.getElementById('preferencesPopover');
   const btn = document.getElementById('settingsBtn');
+  if (recordingHotkeyField) {
+    stopHotkeyRecording();
+  }
   if (!pop || !btn || !pop.classList.contains('open')) return;
   pop.classList.remove('open');
   btn.classList.remove('active');
   btn.setAttribute('aria-expanded', 'false');
+}
+
+function toggleShortcutsModal(event) {
+  if (event) event.stopPropagation();
+  const modal = document.getElementById('shortcutsModal');
+  const btn = document.getElementById('shortcutsHelpBtn');
+  if (!modal) return;
+  const isOpen = modal.classList.toggle('open');
+  if (btn) {
+    btn.classList.toggle('active', isOpen);
+    btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  }
+  if (isOpen) {
+    closePreferencesPopover();
+    renderShortcutsModalGlobalRows();
+  }
+}
+
+function closeShortcutsModal() {
+  const modal = document.getElementById('shortcutsModal');
+  const btn = document.getElementById('shortcutsHelpBtn');
+  if (!modal || !modal.classList.contains('open')) return;
+  modal.classList.remove('open');
+  if (btn) {
+    btn.classList.remove('active');
+    btn.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function renderShortcutsModalGlobalRows() {
+  const container = document.getElementById('shortcutsGlobalList');
+  if (!container) return;
+  const modeLabel = currentConfig.hotkey_convert_mode === 'window' ? 'Abrir app' : 'Silencioso';
+  const rows = [
+    { label: 'Abrir / Traer al frente la app', combo: currentConfig.hotkey_open_app || 'Sin asignar' },
+    { label: `Convertir portapapeles (${modeLabel})`, combo: currentConfig.hotkey_convert_clipboard || 'Sin asignar' }
+  ];
+  container.innerHTML = rows.map(r => `
+    <div class="shortcut-item">
+      <span>${escapeHtml(r.label)}</span>
+      <kbd class="shortcut-kbd">${escapeHtml(r.combo)}</kbd>
+    </div>
+  `).join('');
+}
+
+function _hotkeyBtnIdForField(field) {
+  return field === 'hotkey_open_app' ? 'hotkeyOpenAppBtn' : 'hotkeyConvertClipboardBtn';
+}
+
+function stopHotkeyRecording() {
+  if (!recordingHotkeyField) return;
+  const btn = document.getElementById(_hotkeyBtnIdForField(recordingHotkeyField));
+  recordingHotkeyField = null;
+  if (btn) btn.classList.remove('recording');
+  renderHotkeyButtons();
+}
+
+function startHotkeyRecording(field) {
+  if (recordingHotkeyField === field) {
+    stopHotkeyRecording();
+    return;
+  }
+  if (recordingHotkeyField) {
+    stopHotkeyRecording();
+  }
+  recordingHotkeyField = field;
+  const btn = document.getElementById(_hotkeyBtnIdForField(field));
+  if (btn) {
+    btn.classList.remove('empty', 'conflict');
+    btn.classList.add('recording');
+    btn.textContent = 'Presiona teclas...';
+  }
+}
+
+function _eventToHotkeyCombo(e) {
+  const mods = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Win');
+
+  const rawKey = e.key || '';
+  const code = e.code || '';
+
+  if (['Control', 'Alt', 'Shift', 'Meta', 'OS'].includes(rawKey)) {
+    return { isModifierOnly: true, preview: mods.length ? `${mods.join('+')}+...` : 'Presiona teclas...' };
+  }
+
+  let keyName = '';
+  if (/^Key([A-Z])$/.test(code)) {
+    keyName = code.slice(3);
+  } else if (/^Digit([0-9])$/.test(code)) {
+    keyName = code.slice(5);
+  } else if (/^F([1-9]|1[0-2])$/i.test(rawKey)) {
+    keyName = rawKey.toUpperCase();
+  } else if (code === 'Space' || rawKey === ' ') {
+    keyName = 'Space';
+  } else if (['Insert', 'Delete', 'Home', 'End', 'PageUp', 'PageDown'].includes(rawKey)) {
+    keyName = rawKey;
+  } else if (rawKey === 'ArrowUp') {
+    keyName = 'Up';
+  } else if (rawKey === 'ArrowDown') {
+    keyName = 'Down';
+  } else if (rawKey === 'ArrowLeft') {
+    keyName = 'Left';
+  } else if (rawKey === 'ArrowRight') {
+    keyName = 'Right';
+  } else if (/^[a-zA-Z0-9]$/.test(rawKey)) {
+    keyName = rawKey.toUpperCase();
+  }
+
+  if (!keyName) {
+    return { isModifierOnly: false, invalid: true, reason: 'Tecla no soportada para atajo global.' };
+  }
+  if (mods.length === 0) {
+    return { isModifierOnly: false, invalid: true, reason: 'Incluye al menos un modificador (Ctrl, Alt, Shift o Win).' };
+  }
+  return { isModifierOnly: false, invalid: false, combo: [...mods, keyName].join('+') };
+}
+
+async function saveHotkeyCombo(field, combo) {
+  try {
+    const updated = await postConfigPatch({ [field]: combo });
+    renderHotkeyButtons();
+    const rs = updated.runtime_status;
+    const actionKey = field === 'hotkey_open_app' ? 'open_app' : 'convert_clipboard';
+    const info = rs && rs.hotkeys ? rs.hotkeys[actionKey] : null;
+    if (rs && rs.errors && rs.errors.length) {
+      showToast(rs.errors[0]);
+    } else if (!combo) {
+      showToast('Atajo desasignado');
+    } else if (info && info.error === 'conflict' && !info.handled_by_lnk) {
+      showToast(`⚠ ${combo} ya está en uso por otra aplicación`);
+    } else {
+      showToast(`Atajo guardado: ${combo}`);
+    }
+  } catch (err) {
+    renderHotkeyButtons();
+    showToast(err && err.message ? err.message : 'No se pudo guardar el atajo');
+  }
+}
+
+async function clearHotkey(field) {
+  if (recordingHotkeyField === field) {
+    stopHotkeyRecording();
+  }
+  await saveHotkeyCombo(field, '');
+}
+
+async function toggleGlobalHotkeys() {
+  const el = document.getElementById('globalHotkeysToggle');
+  if (!el) return;
+  const enabled = el.checked;
+  currentConfig.global_hotkeys_enabled = enabled;
+  try {
+    await postConfigPatch({ global_hotkeys_enabled: enabled });
+    showToast(enabled ? 'Atajos globales: ACTIVADOS' : 'Atajos globales: DESACTIVADOS');
+  } catch (err) {
+    showToast('No se pudo actualizar atajos globales');
+  }
+}
+
+async function saveHotkeyConvertMode() {
+  const sel = document.getElementById('hotkeyConvertModeSelect');
+  if (!sel) return;
+  const mode = sel.value === 'window' ? 'window' : 'silent';
+  currentConfig.hotkey_convert_mode = mode;
+  renderShortcutsModalGlobalRows();
+  try {
+    await postConfigPatch({ hotkey_convert_mode: mode });
+    showToast(mode === 'window' ? 'Atajo: Abrir app y convertir' : 'Atajo: Conversión silenciosa');
+  } catch (err) {
+    showToast('No se pudo guardar el modo de conversión');
+  }
+}
+
+async function toggleStartWithWindows() {
+  const el = document.getElementById('startWithWindowsToggle');
+  if (!el) return;
+  const enabled = el.checked;
+  currentConfig.start_with_windows = enabled;
+  try {
+    const updated = await postConfigPatch({ start_with_windows: enabled });
+    const rs = updated.runtime_status;
+    if (rs && rs.errors && rs.errors.length) {
+      showToast(rs.errors[0]);
+    } else {
+      showToast(enabled ? 'Inicio con Windows (en bandeja): ACTIVADO' : 'Inicio con Windows: DESACTIVADO');
+    }
+  } catch (err) {
+    showToast('No se pudo actualizar el inicio con Windows');
+  }
+}
+
+async function toggleShortcutLnkHotkey() {
+  const el = document.getElementById('shortcutLnkHotkeyToggle');
+  if (!el) return;
+  const enabled = el.checked;
+  currentConfig.shortcut_lnk_hotkey_enabled = enabled;
+  try {
+    const updated = await postConfigPatch({ shortcut_lnk_hotkey_enabled: enabled });
+    const rs = updated.runtime_status;
+    if (rs && rs.errors && rs.errors.length) {
+      showToast(rs.errors[0]);
+    } else {
+      showToast(enabled ? 'Atajo en acceso directo (.lnk): ACTIVADO' : 'Atajo en acceso directo (.lnk): DESACTIVADO');
+    }
+  } catch (err) {
+    showToast('No se pudo sincronizar el acceso directo .lnk');
+  }
+}
+
+async function resetHotkeysToDefault() {
+  stopHotkeyRecording();
+  try {
+    const updated = await postConfigPatch({
+      global_hotkeys_enabled: true,
+      hotkey_open_app: DEFAULT_HOTKEY_OPEN_APP,
+      hotkey_convert_clipboard: DEFAULT_HOTKEY_CONVERT_CLIPBOARD,
+      hotkey_convert_mode: 'silent'
+    });
+    applyConfigToControls(updated);
+    showToast('Atajos restablecidos a valores predeterminados');
+  } catch (err) {
+    showToast(err && err.message ? err.message : 'No se pudieron restablecer los atajos');
+  }
 }
 
 function dismissResultCard() {
@@ -908,6 +1287,10 @@ window.addEventListener('drop', (e) => {
 });
 
 document.addEventListener('click', (e) => {
+  const modal = document.getElementById('shortcutsModal');
+  if (modal && modal.classList.contains('open') && e.target === modal) {
+    closeShortcutsModal();
+  }
   const pop = document.getElementById('preferencesPopover');
   const btn = document.getElementById('settingsBtn');
   if (!pop || !pop.classList.contains('open')) return;
@@ -916,17 +1299,157 @@ document.addEventListener('click', (e) => {
   }
 });
 
+// Capture-phase listener for the hotkey recorder inside Preferences
 document.addEventListener('keydown', (e) => {
+  if (!recordingHotkeyField) return;
+  e.preventDefault();
+  e.stopPropagation();
+
   if (e.key === 'Escape') {
-    closePreferencesPopover();
+    stopHotkeyRecording();
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
+  if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+    const targetField = recordingHotkeyField;
+    stopHotkeyRecording();
+    saveHotkeyCombo(targetField, '');
+    return;
+  }
+
+  const parsed = _eventToHotkeyCombo(e);
+  const btn = document.getElementById(_hotkeyBtnIdForField(recordingHotkeyField));
+  if (parsed.isModifierOnly) {
+    if (btn) btn.textContent = parsed.preview;
+    return;
+  }
+  if (parsed.invalid) {
+    showToast(parsed.reason);
+    stopHotkeyRecording();
+    return;
+  }
+
+  const targetField = recordingHotkeyField;
+  stopHotkeyRecording();
+  saveHotkeyCombo(targetField, parsed.combo);
+}, true);
+
+document.addEventListener('keydown', (e) => {
+  if (recordingHotkeyField) return;
+
+  const hasCtrl = e.ctrlKey || e.metaKey;
+
+  if (e.key === 'Escape') {
+    const modal = document.getElementById('shortcutsModal');
+    if (modal && modal.classList.contains('open')) {
+      closeShortcutsModal();
+      return;
+    }
+    const pop = document.getElementById('preferencesPopover');
+    if (pop && pop.classList.contains('open')) {
+      closePreferencesPopover();
+      return;
+    }
+    const card = document.getElementById('resultCard');
+    if (card && card.style.display !== 'none' && card.style.display !== '') {
+      dismissResultCard();
+    }
+    return;
+  }
+
+  if (e.key === 'F1' || (hasCtrl && !e.altKey && !e.shiftKey && e.key === '/')) {
+    e.preventDefault();
+    toggleShortcutsModal();
+    return;
+  }
+
+  if (hasCtrl && !e.altKey && !e.shiftKey && e.key === ',') {
+    e.preventDefault();
+    togglePreferencesPopover();
+    return;
+  }
+
+  if (hasCtrl && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
     e.preventDefault();
     pasteAndConvert();
-  } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    return;
+  }
+
+  if (hasCtrl && e.key === 'Enter') {
     e.preventDefault();
     performConversion();
+    return;
+  }
+
+  if (hasCtrl && !e.altKey && !e.shiftKey) {
+    if (e.key === '1') {
+      e.preventDefault();
+      switchTab('text');
+      const ta = document.getElementById('markdownInput');
+      if (ta) ta.focus();
+      return;
+    }
+    if (e.key === '2') {
+      e.preventDefault();
+      switchTab('file');
+      return;
+    }
+    if (e.key === 'o' || e.key === 'O') {
+      e.preventDefault();
+      switchTab('file');
+      browseFile();
+      return;
+    }
+    if (e.key === 'l' || e.key === 'L') {
+      e.preventDefault();
+      clearTextarea();
+      const titleInput = document.getElementById('customTitleInput');
+      if (titleInput) titleInput.value = '';
+      switchTab('text');
+      const ta = document.getElementById('markdownInput');
+      if (ta) ta.focus();
+      showToast('Editor limpiado');
+      return;
+    }
+  }
+
+  if (e.altKey && !hasCtrl && !e.shiftKey) {
+    const lower = (e.key || '').toLowerCase();
+    if (lower === 't') {
+      e.preventDefault();
+      const titleInput = document.getElementById('customTitleInput');
+      if (titleInput) {
+        titleInput.focus();
+        titleInput.select();
+      }
+      return;
+    }
+    if (lower === 'b') {
+      e.preventDefault();
+      openIndexInBrowser();
+      return;
+    }
+    if (lower === 'f') {
+      e.preventDefault();
+      openCurrentFolder();
+      return;
+    }
+    if (lower === 'c') {
+      e.preventDefault();
+      if (lastGeneratedResult) {
+        copyGeneratedLink();
+      } else {
+        showToast('Aún no hay un documento generado para copiar su enlace');
+      }
+      return;
+    }
+    if (/^[1-9]$/.test(e.key)) {
+      const idx = parseInt(e.key, 10) - 1;
+      const list = currentConfig.recent_conversions || [];
+      if (idx >= 0 && idx < list.length && list[idx] && list[idx].file_url) {
+        e.preventDefault();
+        openUrl(list[idx].file_url);
+      }
+    }
   }
 });
 
@@ -992,12 +1515,23 @@ function scheduleNextHeartbeat(delayMs) {
   heartbeatTimer = setTimeout(sendHeartbeat, delayMs);
 }
 
+function handlePendingUiAction(action) {
+  if (!action || typeof action !== 'object') return;
+  const actionId = Number(action.id || 0);
+  if (actionId > 0 && actionId <= lastHandledActionId) return;
+  if (actionId > 0) lastHandledActionId = actionId;
+  if (action.action === 'paste_and_convert') {
+    pasteAndConvert();
+  }
+}
+
 async function sendHeartbeat() {
   if (heartbeatInFlight) return;
   heartbeatInFlight = true;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), HEARTBEAT_TIMEOUT_MS);
   let ok = false;
+  let pendingAction = null;
   try {
     const res = await fetch('/api/heartbeat', {
       method: 'POST',
@@ -1005,6 +1539,12 @@ async function sendHeartbeat() {
       signal: controller.signal
     });
     ok = res.ok;
+    if (ok) {
+      try {
+        const data = await res.json();
+        if (data && data.pending_action) pendingAction = data.pending_action;
+      } catch (e) {}
+    }
   } catch (err) {
     ok = false;
   } finally {
@@ -1012,6 +1552,7 @@ async function sendHeartbeat() {
     heartbeatInFlight = false;
   }
   markHeartbeat(ok);
+  if (pendingAction) handlePendingUiAction(pendingAction);
   scheduleNextHeartbeat(ok ? HEARTBEAT_INTERVAL_MS : HEARTBEAT_RETRY_MS);
 }
 
@@ -1034,9 +1575,16 @@ try {
       const t = setTimeout(() => controller.abort(), ${HEARTBEAT_TIMEOUT_MS});
       try {
         const res = await fetch(URL_HB, { method: 'POST', cache: 'no-store', signal: controller.signal });
-        self.postMessage({ ok: res.ok });
+        let pending_action = null;
+        if (res.ok) {
+          try {
+            const data = await res.json();
+            if (data && data.pending_action) pending_action = data.pending_action;
+          } catch (err) {}
+        }
+        self.postMessage({ ok: res.ok, pending_action });
       } catch (e) {
-        self.postMessage({ ok: false });
+        self.postMessage({ ok: false, pending_action: null });
       } finally {
         clearTimeout(t);
       }
@@ -1045,7 +1593,11 @@ try {
   `;
   const blob = new Blob([workerCode], { type: 'application/javascript' });
   heartbeatWorker = new Worker(URL.createObjectURL(blob));
-  heartbeatWorker.onmessage = (ev) => markHeartbeat(!!(ev.data && ev.data.ok));
+  heartbeatWorker.onmessage = (ev) => {
+    const d = ev.data || {};
+    markHeartbeat(!!d.ok);
+    if (d.pending_action) handlePendingUiAction(d.pending_action);
+  };
 } catch (e) {
   console.warn('Web Worker no disponible, operando en hilo principal:', e);
 }

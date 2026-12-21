@@ -428,6 +428,39 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
             app.get_or_create_config()
             mock_save.assert_not_called()
 
+    def test_hotkey_and_autostart_defaults_and_sanitization(self):
+        """Valida defaults y saneamiento de los 6 nuevos campos de atajos y sistema."""
+        defaults = app.get_or_create_config()
+        self.assertTrue(defaults.get("global_hotkeys_enabled"))
+        self.assertEqual(defaults.get("hotkey_open_app"), "Ctrl+Alt+M")
+        self.assertEqual(defaults.get("hotkey_convert_clipboard"), "Ctrl+Alt+Shift+M")
+        self.assertEqual(defaults.get("hotkey_convert_mode"), "silent")
+        self.assertFalse(defaults.get("start_with_windows"))
+        self.assertFalse(defaults.get("shortcut_lnk_hotkey_enabled"))
+
+        # Valores inválidos y alias + colisión entre ambos atajos
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "global_hotkeys_enabled": 0,
+                "hotkey_open_app": "alt+ctrl+k",
+                "hotkey_convert_clipboard": "Ctrl+Alt+K",
+                "hotkey_convert_mode": "Ventana",
+                "start_with_windows": 1,
+                "shortcut_lnk_hotkey_enabled": "yes",
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        sanitized = app.get_or_create_config()
+        self.assertFalse(sanitized["global_hotkeys_enabled"])
+        self.assertEqual(sanitized["hotkey_open_app"], "Ctrl+Alt+K")
+        # Auto-colisión limpia el segundo atajo
+        self.assertEqual(sanitized["hotkey_convert_clipboard"], "")
+        self.assertEqual(sanitized["hotkey_convert_mode"], "window")
+        self.assertTrue(sanitized["start_with_windows"])
+        self.assertTrue(sanitized["shortcut_lnk_hotkey_enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()

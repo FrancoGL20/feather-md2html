@@ -9,7 +9,7 @@ import subprocess
 import threading
 import webbrowser
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
 from md2html.adapters.os_win32.window_manager import (
     find_and_adjust_app_window,
@@ -97,6 +97,64 @@ def launch_desktop_window(
     webbrowser.open(url)
 
 
+def _bring_hwnd_to_foreground(hwnd: int, user32: Any) -> None:
+    """
+    Brings a Chromium --app HWND to the foreground reliably even when invoked from
+    a background Python process (TrayManager or GlobalHotkeyManager).
+    """
+    SW_SHOW = 5
+    SW_RESTORE = 9
+    ASFW_ANY = 0xFFFFFFFF
+
+    try:
+        is_iconic = bool(user32.IsIconic(hwnd))
+    except Exception:
+        is_iconic = True
+
+    try:
+        user32.ShowWindow(hwnd, SW_RESTORE if is_iconic else SW_SHOW)
+    except Exception:
+        user32.ShowWindow(hwnd, SW_RESTORE)
+
+    try:
+        user32.AllowSetForegroundWindow(ASFW_ANY)
+    except Exception:
+        pass
+
+    try:
+        user32.SetForegroundWindow(hwnd)
+    except Exception:
+        return
+
+    try:
+        if user32.GetForegroundWindow() == hwnd:
+            return
+        import ctypes
+        from ctypes import wintypes
+
+        fg_hwnd = user32.GetForegroundWindow()
+        fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, ctypes.byref(wintypes.DWORD())) if fg_hwnd else 0
+        target_tid = user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wintypes.DWORD()))
+        cur_tid = ctypes.windll.kernel32.GetCurrentThreadId()
+
+        attached_fg = False
+        attached_target = False
+        try:
+            if fg_tid and fg_tid != cur_tid:
+                attached_fg = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+            if target_tid and target_tid != cur_tid:
+                attached_target = bool(user32.AttachThreadInput(cur_tid, target_tid, True))
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+        finally:
+            if attached_target:
+                user32.AttachThreadInput(cur_tid, target_tid, False)
+            if attached_fg:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+    except Exception:
+        pass
+
+
 def open_or_restore_app_window(
     state: AppLifecycleState,
     find_hwnds_fn: Callable[[], List[int]] = find_app_hwnds,
@@ -109,13 +167,11 @@ def open_or_restore_app_window(
         import ctypes
 
         user32 = ctypes.windll.user32
-        SW_RESTORE = 9
 
         alive = [h for h in state.tracked_app_hwnds if user32.IsWindow(h)]
         if alive:
             for hwnd in alive:
-                user32.ShowWindow(hwnd, SW_RESTORE)
-                user32.SetForegroundWindow(hwnd)
+                _bring_hwnd_to_foreground(hwnd, user32)
             log_debug(f"Ventana existente restaurada y traída al frente (HWNDs: {alive})")
             return True
 
@@ -123,8 +179,7 @@ def open_or_restore_app_window(
         if found:
             state.tracked_app_hwnds.update(found)
             for hwnd in found:
-                user32.ShowWindow(hwnd, SW_RESTORE)
-                user32.SetForegroundWindow(hwnd)
+                _bring_hwnd_to_foreground(hwnd, user32)
             log_debug(f"Ventanas descubiertas y traídas al frente: {found}")
             return True
 
