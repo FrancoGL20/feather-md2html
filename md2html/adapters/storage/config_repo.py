@@ -16,6 +16,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from md2html.adapters.os_win32.hotkeys import (
+    DEFAULT_HOTKEY_CONVERT_CLIPBOARD,
+    DEFAULT_HOTKEY_OPEN_APP,
+    normalize_hotkey,
+)
 from md2html.adapters.storage.index_cache import extract_title_from_html
 from md2html.adapters.storage.logger import log_debug
 from md2html.core.compiler.markdown_parser import (
@@ -50,6 +55,29 @@ _ON_CONVERT_ACTION_ALIASES: Dict[str, str] = {
     "close": "close",
     "cerrar": "close",
 }
+
+
+VALID_HOTKEY_CONVERT_MODES = ("silent", "window")
+DEFAULT_HOTKEY_CONVERT_MODE = "silent"
+_HOTKEY_CONVERT_MODE_ALIASES: Dict[str, str] = {
+    "silent": "silent",
+    "silencioso": "silent",
+    "background": "silent",
+    "tray": "silent",
+    "window": "window",
+    "ventana": "window",
+    "abrir": "window",
+    "open": "window",
+}
+
+
+def normalize_hotkey_convert_mode(value: Any) -> str:
+    """Normalizes configured clipboard-hotkey conversion mode into ('silent'|'window')."""
+    if isinstance(value, bool) or not isinstance(value, str):
+        return DEFAULT_HOTKEY_CONVERT_MODE
+    return _HOTKEY_CONVERT_MODE_ALIASES.get(
+        value.strip().lower(), DEFAULT_HOTKEY_CONVERT_MODE
+    )
 
 
 def normalize_on_convert_action(value: Any, fallback_close_on_convert: bool = False) -> str:
@@ -197,6 +225,12 @@ class JsonConfigRepository:
                 "system_tray_enabled": True,
                 "close_to_tray": True,
                 "first_tray_notification_shown": False,
+                "global_hotkeys_enabled": True,
+                "hotkey_open_app": DEFAULT_HOTKEY_OPEN_APP,
+                "hotkey_convert_clipboard": DEFAULT_HOTKEY_CONVERT_CLIPBOARD,
+                "hotkey_convert_mode": DEFAULT_HOTKEY_CONVERT_MODE,
+                "start_with_windows": False,
+                "shortcut_lnk_hotkey_enabled": False,
                 "auto_cleanup_enabled": False,
                 "max_library_size_mb": DEFAULT_MAX_LIBRARY_SIZE_MB,
                 "cleanup_margin_mb": DEFAULT_CLEANUP_MARGIN_MB,
@@ -286,6 +320,28 @@ class JsonConfigRepository:
                 config.get("output_font_size", DEFAULT_FONT_SIZE)
             )
             config["wide_mode"] = bool(config.get("wide_mode", False))
+            config["global_hotkeys_enabled"] = bool(config.get("global_hotkeys_enabled", True))
+            config["hotkey_open_app"] = normalize_hotkey(
+                config.get("hotkey_open_app", DEFAULT_HOTKEY_OPEN_APP),
+                DEFAULT_HOTKEY_OPEN_APP,
+            )
+            config["hotkey_convert_clipboard"] = normalize_hotkey(
+                config.get("hotkey_convert_clipboard", DEFAULT_HOTKEY_CONVERT_CLIPBOARD),
+                DEFAULT_HOTKEY_CONVERT_CLIPBOARD,
+            )
+            if (
+                config["hotkey_open_app"]
+                and config["hotkey_convert_clipboard"]
+                and config["hotkey_open_app"].lower() == config["hotkey_convert_clipboard"].lower()
+            ):
+                config["hotkey_convert_clipboard"] = ""
+            config["hotkey_convert_mode"] = normalize_hotkey_convert_mode(
+                config.get("hotkey_convert_mode", DEFAULT_HOTKEY_CONVERT_MODE)
+            )
+            config["start_with_windows"] = bool(config.get("start_with_windows", False))
+            config["shortcut_lnk_hotkey_enabled"] = bool(
+                config.get("shortcut_lnk_hotkey_enabled", False)
+            )
             safe_max_mb, safe_margin_mb = normalize_retention_settings(
                 config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
                 config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),

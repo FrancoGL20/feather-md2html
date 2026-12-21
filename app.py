@@ -7,6 +7,7 @@ services (`md2html.core.services`) to run the local HTTP server, native Chromium
 window, and Windows System Tray controller.
 """
 
+import argparse
 import atexit
 from datetime import datetime
 import faulthandler
@@ -18,7 +19,7 @@ import threading
 import time
 import traceback
 import types
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Set
 import webbrowser
 
 # Configure stdout for UTF-8 on Windows (safe for pythonw where stdout is None)
@@ -36,8 +37,11 @@ if __name__ == "__main__":
 
 from md2html.adapters.http import AppRequestHandler
 from md2html.adapters.os_win32 import (
+    DEFAULT_HOTKEY_CONVERT_CLIPBOARD,
+    DEFAULT_HOTKEY_OPEN_APP,
     DEFAULT_PORT,
     SINGLE_INSTANCE_MUTEX_NAME,
+    GlobalHotkeyManager,
     TrayManager,
     acquire_single_instance_lock as _acquire_mutex,
     choose_file_native,
@@ -51,19 +55,37 @@ from md2html.adapters.os_win32 import (
     get_fixed_window_geometry,
     get_server_port,
     is_app_window_alive as _check_hwnd_alive,
+    is_autostart_enabled,
     launch_desktop_window as _launch_chromium,
     minimize_app_window as _minimize_hwnd,
     open_or_restore_app_window,
+    set_autostart_enabled,
+    sync_lnk_hotkeys,
 )
 from md2html.adapters.storage import (
     JsonConfigRepository,
     extract_title_from_html,
     log_debug,
 )
+from md2html.adapters.storage.config_repo import normalize_hotkey_convert_mode
+from md2html.core.compiler.markdown_parser import (
+    DEFAULT_TOC_MAX_LEVEL,
+    normalize_toc_max_level,
+)
 from md2html.core.services import (
     AppLifecycleState,
     generate_index_html,
     run_watchdog_loop,
+)
+from md2html.core.services.conversion_service import (
+    DEFAULT_FONT_SIZE,
+    convert_and_update_library,
+    normalize_font_size,
+)
+from md2html.core.services.retention_service import (
+    DEFAULT_CLEANUP_MARGIN_MB,
+    DEFAULT_MAX_LIBRARY_SIZE_MB,
+    execute_retention_cleanup,
 )
 
 APP_DIR = Path(__file__).resolve().parent
@@ -114,9 +136,13 @@ def cancel_scheduled_shutdown(force: bool = True) -> None:
     _lifecycle.cancel_scheduled_shutdown(force=force)
 
 
-def acquire_single_instance_lock() -> Any:
+def acquire_single_instance_lock(wake_endpoint: str = "/api/open-app") -> Any:
     """Acquires the Windows Named Mutex or wakes the existing application instance."""
-    return _acquire_mutex(SINGLE_INSTANCE_MUTEX_NAME, DEFAULT_PORT)
+    return _acquire_mutex(
+        SINGLE_INSTANCE_MUTEX_NAME,
+        DEFAULT_PORT,
+        wake_endpoint=wake_endpoint,
+    )
 
 
 def minimize_app_window() -> bool:
@@ -180,9 +206,236 @@ def open_library_index() -> None:
         open_documents_folder()
 
 
+def _annotate_lnk_coordination(
+    hotkeys_status: Dict[str, Dict[str, Any]],
+    lnk_enabled: bool,
+) -> Dict[str, Dict[str, Any]]:
+    """Annotates open_app conflict as handled_by_lnk when Windows .lnk shortcut owns the combo."""
+    result = {k: dict(v) for k, v in hotkeys_status.items()}
+    if lnk_enabled and "open_app" in result:
+        oa = result["open_app"]
+        if oa.get("error") == "conflict" and oa.get("combo"):
+            oa["handled_by_lnk"] = True
+    return result
+
+
+def apply_hotkey_config(cfg: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Applies hotkey bindings from config to the live GlobalHotkeyManager (if running)."""
+    enabled = bool(cfg.get("global_hotkeys_enabled", True))
+    bindings = {
+        "open_app": str(cfg.get("hotkey_open_app", DEFAULT_HOTKEY_OPEN_APP) or ""),
+        "convert_clipboard": str(
+            cfg.get("hotkey_convert_clipboard", DEFAULT_HOTKEY_CONVERT_CLIPBOARD) or ""
+        ),
+    }
+    lnk_enabled = bool(cfg.get("shortcut_lnk_hotkey_enabled", False))
+    mgr = _lifecycle.hotkey_manager
+    if mgr is not None:
+        raw_status = mgr.update_hotkeys(bindings, enabled=enabled)
+    else:
+        raw_status = {
+            action: {
+                "combo": bindings[action],
+                "registered": False,
+                "enabled": enabled,
+                "error": None,
+                "win32_error": 0,
+            }
+            for action in ("open_app", "convert_clipboard")
+        }
+    return _annotate_lnk_coordination(raw_status, lnk_enabled)
+
+
+def get_hotkeys_status() -> Dict[str, Any]:
+    """Returns live global hotkey registration status plus Windows integration states."""
+    cfg = get_or_create_config()
+    enabled = bool(cfg.get("global_hotkeys_enabled", True))
+    lnk_enabled = bool(cfg.get("shortcut_lnk_hotkey_enabled", False))
+    mgr = _lifecycle.hotkey_manager
+    if mgr is not None:
+        raw_status = mgr.get_status()
+    else:
+        raw_status = {
+            "open_app": {
+                "combo": str(cfg.get("hotkey_open_app", DEFAULT_HOTKEY_OPEN_APP) or ""),
+                "registered": False,
+                "enabled": enabled,
+                "error": None,
+                "win32_error": 0,
+            },
+            "convert_clipboard": {
+                "combo": str(
+                    cfg.get("hotkey_convert_clipboard", DEFAULT_HOTKEY_CONVERT_CLIPBOARD) or ""
+                ),
+                "registered": False,
+                "enabled": enabled,
+                "error": None,
+                "win32_error": 0,
+            },
+        }
+    return {
+        "enabled": enabled,
+        "hotkeys": _annotate_lnk_coordination(raw_status, lnk_enabled),
+        "autostart_active": is_autostart_enabled(),
+        "lnk_hotkey_enabled": lnk_enabled,
+        "manager_running": bool(mgr and getattr(mgr, "is_running", False)),
+    }
+
+
+def sync_system_integrations(cfg: Dict[str, Any], changed_keys: Set[str]) -> Dict[str, Any]:
+    """Applies live OS integration updates (autostart, .lnk hotkeys, RegisterHotKey)."""
+    errors: List[str] = []
+
+    if "start_with_windows" in changed_keys:
+        ok, err = set_autostart_enabled(bool(cfg.get("start_with_windows", False)), APP_DIR)
+        if not ok and err:
+            log_debug(f"Aviso actualizando inicio automático: {err}")
+            errors.append(err)
+
+    lnk_result: Optional[Dict[str, Any]] = None
+    lnk_enabled = bool(cfg.get("shortcut_lnk_hotkey_enabled", False))
+    if "shortcut_lnk_hotkey_enabled" in changed_keys or (
+        "hotkey_open_app" in changed_keys and lnk_enabled
+    ):
+        open_combo = str(cfg.get("hotkey_open_app", "") or "")
+        lnk_result = sync_lnk_hotkeys(open_combo, enabled=lnk_enabled)
+        if not lnk_result.get("success") and lnk_result.get("error"):
+            log_debug(f"Aviso sincronizando atajo .lnk: {lnk_result['error']}")
+            errors.append(str(lnk_result["error"]))
+
+    hotkey_keys = {
+        "global_hotkeys_enabled",
+        "hotkey_open_app",
+        "hotkey_convert_clipboard",
+        "shortcut_lnk_hotkey_enabled",
+    }
+    if changed_keys & hotkey_keys:
+        apply_hotkey_config(cfg)
+
+    status = get_hotkeys_status()
+    if lnk_result is not None:
+        status["lnk_sync"] = lnk_result
+    if errors:
+        status["errors"] = errors
+    return status
+
+
+def _persist_recents_only_app(mutated_cfg: Dict[str, Any]) -> None:
+    """Atomically persists only recent_conversions without clobbering concurrent settings."""
+    new_recents = list(mutated_cfg.get("recent_conversions", []))
+
+    def _apply(latest: Dict[str, Any]) -> None:
+        latest["recent_conversions"] = new_recents
+
+    update_config(_apply)
+
+
+def _show_tray_balloon_safe(title: str, message: str) -> None:
+    if _lifecycle.tray_instance:
+        try:
+            _lifecycle.tray_instance.show_balloon(title=title, message=message)
+        except Exception:
+            pass
+
+
+def convert_clipboard_now(mode: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Converts the current Windows clipboard Markdown according to configured mode:
+    - 'window': queues 'paste_and_convert' for the UI and restores/opens the app window.
+    - 'silent': compiles directly in background, updates library/recents, opens HTML if auto_open,
+      and notifies via system tray balloon.
+    """
+    cfg = get_or_create_config()
+    effective_mode = (
+        normalize_hotkey_convert_mode(mode)
+        if mode is not None
+        else normalize_hotkey_convert_mode(cfg.get("hotkey_convert_mode", "silent"))
+    )
+
+    if effective_mode == "window":
+        queued = _lifecycle.enqueue_ui_action("paste_and_convert")
+        open_app_window()
+        return {
+            "success": True,
+            "mode": "window",
+            "dispatched": True,
+            "pending_action": queued,
+        }
+
+    t0 = time.time()
+    md_text = get_clipboard_text()
+    if not md_text or not md_text.strip():
+        msg = "El portapapeles está vacío o no contiene texto."
+        log_debug(f"convert_clipboard_now (silent): {msg}")
+        _show_tray_balloon_safe("Markdown to HTML", msg)
+        return {"success": False, "mode": "silent", "error": msg}
+
+    try:
+        root_dir = cfg.get("root_dir", str(DEFAULT_ROOT_DIR))
+        res = convert_and_update_library(
+            md_text=md_text,
+            root_dir_str=root_dir,
+            read_code_aloud=bool(cfg.get("read_code_aloud", False)),
+            toc_max_level=normalize_toc_max_level(
+                cfg.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL)
+            ),
+            toc_collapsed=bool(cfg.get("toc_collapsed", False)),
+            output_font_size=normalize_font_size(
+                cfg.get("output_font_size", DEFAULT_FONT_SIZE)
+            ),
+            wide_mode=bool(cfg.get("wide_mode", False)),
+        )
+        add_recent_conversion(res)
+
+        if cfg.get("auto_cleanup_enabled", False):
+            updated_cfg = get_or_create_config()
+            cleanup = execute_retention_cleanup(
+                root_dir=Path(res["root_dir"]),
+                max_size_mb=updated_cfg.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
+                margin_mb=updated_cfg.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
+                protected_filenames={res["filename"]},
+                dry_run=False,
+                config=updated_cfg,
+                save_config_fn=_persist_recents_only_app,
+                regenerate_catalog=True,
+                log_fn=log_debug,
+            )
+            res["cleanup"] = cleanup.to_dict()
+
+        elapsed_ms = (time.time() - t0) * 1000
+        log_debug(
+            f"convert_clipboard_now (silent) exitoso en {elapsed_ms:.1f}ms: "
+            f"'{res.get('title')}' -> {res.get('filename')}"
+        )
+
+        if cfg.get("auto_open", True):
+            try:
+                webbrowser.open(res["file_url"])
+            except Exception as we:
+                log_debug(f"Aviso abriendo navegador tras atajo: {we}")
+
+        _show_tray_balloon_safe(
+            "✓ HTML generado",
+            f"{res.get('title', 'Documento')} ({elapsed_ms:.0f} ms)",
+        )
+        res["mode"] = "silent"
+        res["elapsed_ms"] = round(elapsed_ms, 1)
+        return res
+    except Exception as exc:
+        err_msg = f"Error convirtiendo portapapeles: {exc}"
+        log_debug(f"ERROR en convert_clipboard_now (silent): {exc}\n{traceback.format_exc()}")
+        _show_tray_balloon_safe("Markdown to HTML — Error", str(exc))
+        return {"success": False, "mode": "silent", "error": err_msg}
+
+
 def quit_app_fully() -> None:
-    """Stops the system tray controller and schedules an immediate server shutdown."""
-    log_debug("quit_app_fully() invocado: cerrando tray y finalizando servidor...")
+    """Stops hotkeys, system tray controller and schedules an immediate server shutdown."""
+    log_debug("quit_app_fully() invocado: cerrando hotkeys, tray y finalizando servidor...")
+    if _lifecycle.hotkey_manager:
+        try:
+            _lifecycle.hotkey_manager.stop()
+        except Exception as e:
+            log_debug(f"Aviso deteniendo GlobalHotkeyManager en quit_app_fully: {e}")
     if _lifecycle.tray_instance:
         try:
             _lifecycle.tray_instance.stop()
@@ -227,12 +480,24 @@ def _install_diagnostics() -> None:
     )
 
 
+def _parse_cli_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--tray", action="store_true")
+    parser.add_argument("--convert-clipboard", action="store_true")
+    args, _unknown = parser.parse_known_args(argv)
+    return args
+
+
 def main() -> None:
-    """Application entrypoint: acquires lock, starts HTTP server, tray, and UI window."""
-    log_debug("--- Inicio de main() ---")
+    """Application entrypoint: acquires lock, starts HTTP server, tray, hotkeys, and UI window."""
+    cli_args = _parse_cli_args()
+    log_debug(
+        f"--- Inicio de main() (tray={cli_args.tray}, convert_clipboard={cli_args.convert_clipboard}) ---"
+    )
     _install_diagnostics()
 
-    _lifecycle.app_single_instance_mutex = acquire_single_instance_lock()
+    wake_endpoint = "/api/convert-clipboard" if cli_args.convert_clipboard else "/api/open-app"
+    _lifecycle.app_single_instance_mutex = acquire_single_instance_lock(wake_endpoint=wake_endpoint)
     if _lifecycle.app_single_instance_mutex is None:
         log_debug("Proceso secundario finalizado: instancia primaria ya activa.")
         sys.exit(0)
@@ -264,6 +529,7 @@ def main() -> None:
                 on_open_folder=open_documents_folder,
                 on_open_index=open_library_index,
                 on_quit=quit_app_fully,
+                on_convert_clipboard=convert_clipboard_now,
                 log_callback=log_debug,
             )
             _lifecycle.tray_instance.start()
@@ -271,9 +537,33 @@ def main() -> None:
         except Exception as e:
             log_debug(f"Aviso al iniciar TrayManager: {e}")
 
-    log_debug(f"Llamando a launch_desktop_window({port})...")
-    launch_desktop_window(port)
-    log_debug("launch_desktop_window completado")
+    try:
+        _lifecycle.hotkey_manager = GlobalHotkeyManager(
+            on_open_app=open_app_window,
+            on_convert_clipboard=convert_clipboard_now,
+            bindings={
+                "open_app": cfg.get("hotkey_open_app", DEFAULT_HOTKEY_OPEN_APP),
+                "convert_clipboard": cfg.get(
+                    "hotkey_convert_clipboard", DEFAULT_HOTKEY_CONVERT_CLIPBOARD
+                ),
+            },
+            enabled=bool(cfg.get("global_hotkeys_enabled", True)),
+            log_callback=log_debug,
+        )
+        _lifecycle.hotkey_manager.start()
+        log_debug("GlobalHotkeyManager iniciado en hilo daemon")
+    except Exception as e:
+        log_debug(f"Aviso al iniciar GlobalHotkeyManager: {e}")
+
+    if cli_args.convert_clipboard:
+        log_debug("Ejecutando conversión inicial desde portapapeles (--convert-clipboard)...")
+        threading.Thread(target=convert_clipboard_now, daemon=True).start()
+    elif cli_args.tray:
+        log_debug("Inicio silencioso en bandeja (--tray): omitiendo apertura inicial de ventana.")
+    else:
+        log_debug(f"Llamando a launch_desktop_window({port})...")
+        launch_desktop_window(port)
+        log_debug("launch_desktop_window completado")
 
     log_debug("Entrando a server.serve_forever()...")
     try:
@@ -289,7 +579,12 @@ def main() -> None:
             log_debug("serve_forever() terminó SIN apagado intencional. Reanudando servidor...")
             time.sleep(0.5)
     finally:
-        log_debug("Bloque finally de main(): cerrando servidor y tray")
+        log_debug("Bloque finally de main(): cerrando servidor, hotkeys y tray")
+        if _lifecycle.hotkey_manager:
+            try:
+                _lifecycle.hotkey_manager.stop()
+            except Exception:
+                pass
         if _lifecycle.tray_instance:
             try:
                 _lifecycle.tray_instance.stop()
@@ -320,6 +615,7 @@ class _AppModuleProxy(types.ModuleType):
             "shutdown_scheduled_time",
             "initial_window_detected",
             "tray_instance",
+            "hotkey_manager",
             "current_server_port",
             "app_single_instance_mutex",
         }
