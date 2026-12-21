@@ -126,6 +126,21 @@ class TestTrayManager(unittest.TestCase):
         finally:
             tray.stop()
 
+    def test_convert_clipboard_callback_and_wm_command(self):
+        """Valida que ID_MENU_CONVERT_CLIPBOARD despache on_convert_clipboard."""
+        events = []
+        tray = tray_manager.TrayManager(
+            icon_path=self.icon_path,
+            on_convert_clipboard=lambda: events.append("convert_clipboard"),
+            log_callback=self._log,
+        )
+        from md2html.adapters.os_win32.system_tray import ID_MENU_CONVERT_CLIPBOARD, WM_COMMAND
+
+        ret = tray._window_proc(0, WM_COMMAND, ID_MENU_CONVERT_CLIPBOARD, 0)
+        self.assertEqual(ret, 0)
+        time.sleep(0.08)
+        self.assertEqual(events, ["convert_clipboard"])
+
 
 if __name__ == "__main__":
     unittest.main()
