@@ -7,6 +7,7 @@ path handling, exceptional cases, and system integrity.
 """
 
 import os
+import re
 import sys
 import json
 import shutil
@@ -20,6 +21,7 @@ APP_DIR = Path(__file__).resolve().parent.parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
+import md2html
 from tests.test_helpers import IsolatedEnvironmentTestCase
 
 
@@ -321,7 +323,7 @@ class TestShortcutsScriptExecution(unittest.TestCase):
             self.assertEqual(meta["desc"], "Markdown to HTML")
             self.assertEqual(meta["prod"], "Markdown to HTML")
             self.assertEqual(meta["company"], "Francisco Gutiérrez")
-            self.assertEqual(meta["ver"], "2.0.0.0")
+            self.assertEqual(meta["ver"], f"{md2html.__version__}.0")
 
             # Verify desktop shortcut targets MarkdownToHTML.exe
             lnk = mock_desktop / "Markdown to HTML.lnk"
@@ -337,6 +339,28 @@ class TestShortcutsScriptExecution(unittest.TestCase):
             # Verify autostart command prefers MarkdownToHTML.exe --tray
             auto_cmd = build_autostart_command(mock_app)
             self.assertEqual(auto_cmd, f'"{exe_path.resolve()}" --tray')
+
+    def test_app_version_synchronized_across_all_distribution_files(self):
+        """Ensure SemVer version matches across package, installer, launcher, manifest, and changelog."""
+        ver = md2html.__version__
+        self.assertRegex(ver, r"^\d+\.\d+\.\d+$")
+
+        ps1_text = (APP_DIR / "install_shortcuts.ps1").read_text(encoding="utf-8")
+        self.assertIn(f'$AppVersion = "{ver}"', ps1_text)
+
+        cs_text = (
+            APP_DIR / "md2html" / "adapters" / "os_win32" / "launcher" / "MarkdownToHTML.cs"
+        ).read_text(encoding="utf-8")
+        self.assertIn(f'[assembly: AssemblyVersion("{ver}.0")]', cs_text)
+        self.assertIn(f'[assembly: AssemblyFileVersion("{ver}.0")]', cs_text)
+
+        manifest_text = (APP_DIR / "assets" / "app.manifest").read_text(encoding="utf-8")
+        self.assertIn(f'version="{ver}.0"', manifest_text)
+
+        changelog_path = APP_DIR / "CHANGELOG.md"
+        self.assertTrue(changelog_path.is_file(), "CHANGELOG.md debe existir en la raíz")
+        changelog_text = changelog_path.read_text(encoding="utf-8")
+        self.assertIn(f"## [{ver}]", changelog_text)
 
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_install_shortcuts_preserves_config_and_existing_lnk_hotkey(self):

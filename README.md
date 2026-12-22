@@ -1,10 +1,11 @@
 # Markdown to HTML — Desktop Application
 
+[![Version: 2.1.0](https://img.shields.io/badge/Version-2.1.0-orange)](CHANGELOG.md)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue?logo=windows)](https://microsoft.com)
 [![Python: 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python)](https://python.org)
 [![Zero Bloatware](https://img.shields.io/badge/Dependencies-Zero%20(Stdlib%20Only)-success)](#arquitectura-tecnica-y-principios-de-diseno)
 [![Architecture: Hexagonal](https://img.shields.io/badge/Architecture-Hexagonal%20(Ports%20%26%20Adapters)-informational)](#estructura-del-proyecto)
-[![Tests: 187 Passing](https://img.shields.io/badge/Tests-187%20Tests%20Suite-brightgreen)](#pruebas-automatizadas-y-calidad-de-codigo)
+[![Tests: 291 Passing](https://img.shields.io/badge/Tests-291%20Tests%20Suite-brightgreen)](#pruebas-automatizadas-y-calidad-de-codigo)
 [![System Tray: Native Win32](https://img.shields.io/badge/System%20Tray-Native%20Win32-purple)](#integracion-en-el-system-tray-y-guardian-de-instancia-unica)
 
 Aplicacion de escritorio nativa para Windows disenada para la transformacion ultra-rapida (<20 ms) de documentos Markdown a paginas HTML autonomas, responsivas y completamente portables. 
@@ -331,8 +332,9 @@ MarkdownToHTML_App/
 ├── install_shortcuts.ps1      # Generador y eliminador de accesos directos de Windows
 ├── launch.vbs                 # Lanzador silencioso en VBScript (sin consola negra)
 ├── run.bat                    # Lanzador rapido por lotes
-├── run_tests.py               # Ejecutor maestro de la suite integral de pruebas (218 tests)
+├── run_tests.py               # Ejecutor maestro de la suite integral de pruebas (291 tests)
 ├── verify_app.py              # Suite rapida de verificacion de humo (10 checks)
+├── CHANGELOG.md               # Historial de versiones y cambios (Keep a Changelog / SemVer)
 ├── README.md                  # Manual tecnico y documentacion del proyecto
 └── GIT_FLOW.md                # Estandar formal de ramas Git Flow y ciclo de ingenieria
 ```
@@ -341,10 +343,10 @@ MarkdownToHTML_App/
 
 ## Pruebas Automatizadas y Calidad de Codigo
 
-El proyecto cuenta con una suite integral de **218 pruebas automatizadas** que validan la funcionalidad del compilador, la arquitectura hexagonal, la API REST, la seguridad, la persistencia, la retencion por tamano, la bandeja del sistema, la geometria de pantalla y la distribucion del instalador:
+El proyecto cuenta con una suite integral de **291 pruebas automatizadas** que validan la funcionalidad del compilador, la arquitectura hexagonal, la API REST, la seguridad, la persistencia, la retencion por tamano, la bandeja del sistema, la geometria de pantalla, la sincronizacion de versiones y la distribucion del instalador:
 
 ```powershell
-# Ejecutar suite integral completa (218 tests con metricas detalladas):
+# Ejecutar suite integral completa (291 tests con metricas detalladas):
 python run_tests.py
 
 # O ejecutar verificacion rapida de humo (10 checks):

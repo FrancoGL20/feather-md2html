@@ -8,4 +8,4 @@ compiler, domain models, application use-case services, OS/storage adapters,
 and presentation templates with zero external runtime dependencies.
 """
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
