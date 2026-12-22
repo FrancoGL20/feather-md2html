@@ -308,6 +308,7 @@ class TestShortcutsScriptExecution(unittest.TestCase):
 
             # Verify PE FileVersionInfo metadata
             ps_meta = (
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
                 f"$vi = (Get-Item '{exe_path}').VersionInfo; "
                 "@{ desc=$vi.FileDescription; prod=$vi.ProductName; company=$vi.CompanyName; ver=$vi.FileVersion } | ConvertTo-Json -Compress"
             )
