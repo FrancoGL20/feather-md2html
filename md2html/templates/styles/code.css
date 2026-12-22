@@ -71,6 +71,15 @@ li > .code-block {
   color: #ffffff;
 }
 
+.copy-btn.sync-btn:not(.active) {
+  color: #8b92a0;
+  opacity: 0.72;
+}
+
+.copy-btn.sync-btn.active {
+  color: #c2d0ee;
+}
+
 pre {
   padding: 1rem;
   overflow-x: auto;

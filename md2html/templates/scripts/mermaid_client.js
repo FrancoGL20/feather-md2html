@@ -1,17 +1,322 @@
-function toggleMermaidSource(id, btn) {
-  const srcEl = document.getElementById('source-' + id);
-  if (!srcEl) return;
-  const isHidden = srcEl.style.display === 'none';
-  srcEl.style.display = isHidden ? 'block' : 'none';
-  const label = btn.querySelector('.ui-text') || btn.querySelector('span');
-  if (label) {
-    const nextText = isHidden ? 'Ocultar código' : 'Ver código';
-    if ('uiText' in label.dataset) {
-      label.dataset.uiText = nextText;
-    } else {
-      label.textContent = nextText;
-    }
+const _mermaidStates = {};
+let _mermaidGlobalState = null;
+
+function _getMermaidStorageKey(diagId) {
+  const base = 'apple-md-mermaid-state:' + diagId;
+  if (typeof getDocStorageKey === 'function') {
+    return getDocStorageKey(base);
   }
+  return base + ':' + (window.location.pathname || 'doc');
+}
+
+function _getGlobalMermaidStorageKey() {
+  const base = 'apple-md-global-mermaid';
+  if (typeof getDocStorageKey === 'function') {
+    return getDocStorageKey(base);
+  }
+  return base + ':' + (window.location.pathname || 'doc');
+}
+
+function _getDefaultMermaidState() {
+  const ds = document.documentElement ? document.documentElement.dataset : {};
+  return {
+    showSource: ds.defaultMermaidShowSource === 'true',
+    fit: ds.defaultMermaidFit !== 'false',
+    synced: ds.defaultElementsSync !== 'false'
+  };
+}
+
+function _loadGlobalMermaidState() {
+  const defaults = _getDefaultMermaidState();
+  const base = { showSource: defaults.showSource, fit: defaults.fit };
+  try {
+    const raw = localStorage.getItem(_getGlobalMermaidStorageKey());
+    if (!raw) return base;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return base;
+    return {
+      showSource: typeof saved.showSource === 'boolean' ? saved.showSource : base.showSource,
+      fit: typeof saved.fit === 'boolean' ? saved.fit : base.fit
+    };
+  } catch (e) {
+    return base;
+  }
+}
+
+function _saveGlobalMermaidState(globalState) {
+  try {
+    localStorage.setItem(_getGlobalMermaidStorageKey(), JSON.stringify({
+      showSource: !!globalState.showSource,
+      fit: globalState.fit !== false
+    }));
+  } catch (e) {}
+}
+
+function _getGlobalMermaidState() {
+  if (!_mermaidGlobalState) {
+    _mermaidGlobalState = _loadGlobalMermaidState();
+  }
+  return _mermaidGlobalState;
+}
+
+function _loadMermaidState(diagId) {
+  const defaults = _getDefaultMermaidState();
+  const globalState = _getGlobalMermaidState();
+  const fallback = {
+    showSource: globalState.showSource,
+    fit: globalState.fit,
+    synced: defaults.synced
+  };
+  try {
+    const raw = localStorage.getItem(_getMermaidStorageKey(diagId));
+    if (!raw) return fallback;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return fallback;
+    const synced = typeof saved.synced === 'boolean' ? saved.synced : fallback.synced;
+    if (synced) {
+      return { showSource: globalState.showSource, fit: globalState.fit, synced: true };
+    }
+    return {
+      showSource: typeof saved.showSource === 'boolean' ? saved.showSource : fallback.showSource,
+      fit: typeof saved.fit === 'boolean' ? saved.fit : fallback.fit,
+      synced: false
+    };
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function _saveMermaidState(diagId, state) {
+  try {
+    localStorage.setItem(_getMermaidStorageKey(diagId), JSON.stringify({
+      showSource: !!state.showSource,
+      fit: state.fit !== false,
+      synced: state.synced !== false
+    }));
+  } catch (e) {}
+}
+
+function _getMermaidState(diagId) {
+  if (!_mermaidStates[diagId]) {
+    _mermaidStates[diagId] = _loadMermaidState(diagId);
+  }
+  return _mermaidStates[diagId];
+}
+
+function _getAllMermaidIds() {
+  return Array.from(document.querySelectorAll('.mermaid-block')).map(block => (
+    block.id.replace('block-', '')
+  ));
+}
+
+function _setMermaidBtnLabel(btn, nextText) {
+  if (!btn) return;
+  const label = btn.querySelector('.ui-text') || btn.querySelector('span');
+  if (!label) return;
+  if ('uiText' in label.dataset) {
+    label.dataset.uiText = nextText;
+  } else {
+    label.textContent = nextText;
+  }
+}
+
+function _applyMermaidState(diagId, state, persist) {
+  const block = document.getElementById('block-' + diagId);
+  if (!block) return;
+
+  const safeState = {
+    showSource: !!state.showSource,
+    fit: state.fit !== false,
+    synced: state.synced !== false
+  };
+  _mermaidStates[diagId] = safeState;
+
+  const srcEl = document.getElementById('source-' + diagId);
+  if (srcEl) {
+    srcEl.style.display = safeState.showSource ? 'block' : 'none';
+  }
+  const toggleBtn = block.querySelector('.toggle-source-btn');
+  if (toggleBtn) {
+    toggleBtn.classList.toggle('active', safeState.showSource);
+    toggleBtn.setAttribute('aria-pressed', safeState.showSource ? 'true' : 'false');
+    _setMermaidBtnLabel(toggleBtn, safeState.showSource ? 'Ocultar código' : 'Ver código');
+  }
+
+  block.classList.toggle('mermaid-unfit', !safeState.fit);
+  const fitBtn = block.querySelector('.fit-btn');
+  if (fitBtn) {
+    fitBtn.classList.toggle('active', safeState.fit);
+    fitBtn.setAttribute('aria-pressed', safeState.fit ? 'true' : 'false');
+    fitBtn.title = safeState.fit
+      ? 'Cambiar a tamaño real con scroll horizontal'
+      : 'Ajustar diagrama al ancho del contenedor';
+    _setMermaidBtnLabel(fitBtn, safeState.fit ? 'Ajustar' : 'Real');
+  }
+
+  const syncBtn = block.querySelector('.sync-btn');
+  if (syncBtn) {
+    syncBtn.classList.toggle('active', safeState.synced);
+    syncBtn.setAttribute('aria-pressed', safeState.synced ? 'true' : 'false');
+    syncBtn.title = safeState.synced
+      ? 'Sincronizado con el documento (clic para independizar)'
+      : 'Independiente (clic para sincronizar con el documento)';
+    _setMermaidBtnLabel(syncBtn, safeState.synced ? 'Sync' : 'Local');
+  }
+
+  if (persist) {
+    _saveMermaidState(diagId, safeState);
+  }
+}
+
+function updateGlobalMermaidControlsUi() {
+  const g = _getGlobalMermaidState();
+  const ids = _getAllMermaidIds();
+  const syncedCount = ids.filter(id => _getMermaidState(id).synced !== false).length;
+
+  const statusEl = document.getElementById('global-mermaid-sync-status');
+  if (statusEl) {
+    statusEl.dataset.uiText = syncedCount + '/' + ids.length + ' sync';
+  }
+  const resyncBtn = document.getElementById('global-mermaid-resync-btn');
+  if (resyncBtn) {
+    resyncBtn.hidden = syncedCount === ids.length;
+  }
+
+  const srcBtn = document.getElementById('global-mermaid-source-btn');
+  if (srcBtn) {
+    srcBtn.classList.toggle('active', !!g.showSource);
+    srcBtn.setAttribute('aria-pressed', g.showSource ? 'true' : 'false');
+    _setMermaidBtnLabel(srcBtn, g.showSource ? 'Visible' : 'Oculto');
+  }
+
+  const fitBtn = document.getElementById('global-mermaid-fit-btn');
+  if (fitBtn) {
+    const isFit = g.fit !== false;
+    fitBtn.classList.toggle('active', isFit);
+    fitBtn.setAttribute('aria-pressed', isFit ? 'true' : 'false');
+    _setMermaidBtnLabel(fitBtn, isFit ? 'Ajustar' : 'Tamaño real');
+  }
+}
+
+function _applyParentMermaidPatch(patch) {
+  const g = _getGlobalMermaidState();
+  _mermaidGlobalState = {
+    showSource: typeof patch.showSource === 'boolean' ? patch.showSource : g.showSource,
+    fit: typeof patch.fit === 'boolean' ? patch.fit : g.fit
+  };
+  _saveGlobalMermaidState(_mermaidGlobalState);
+
+  _getAllMermaidIds().forEach(id => {
+    const cur = _getMermaidState(id);
+    _applyMermaidState(id, {
+      showSource: _mermaidGlobalState.showSource,
+      fit: _mermaidGlobalState.fit,
+      synced: cur.synced
+    }, true);
+  });
+  updateGlobalMermaidControlsUi();
+}
+
+function _applyChildMermaidPatch(diagId, patch) {
+  const cur = _getMermaidState(diagId);
+  const next = {
+    showSource: typeof patch.showSource === 'boolean' ? patch.showSource : cur.showSource,
+    fit: typeof patch.fit === 'boolean' ? patch.fit : cur.fit,
+    synced: cur.synced !== false
+  };
+
+  if (!next.synced) {
+    _applyMermaidState(diagId, next, true);
+    updateGlobalMermaidControlsUi();
+    return;
+  }
+
+  _mermaidGlobalState = {
+    showSource: next.showSource,
+    fit: next.fit
+  };
+  _saveGlobalMermaidState(_mermaidGlobalState);
+
+  _getAllMermaidIds().forEach(id => {
+    const st = _getMermaidState(id);
+    if (id === diagId || st.synced !== false) {
+      _applyMermaidState(id, {
+        showSource: typeof patch.showSource === 'boolean' ? next.showSource : st.showSource,
+        fit: typeof patch.fit === 'boolean' ? next.fit : st.fit,
+        synced: true
+      }, true);
+    }
+  });
+  updateGlobalMermaidControlsUi();
+}
+
+function toggleMermaidSource(id, btn) {
+  const cur = _getMermaidState(id);
+  _applyChildMermaidPatch(id, { showSource: !cur.showSource });
+}
+
+function toggleMermaidFit(id, btn) {
+  const cur = _getMermaidState(id);
+  _applyChildMermaidPatch(id, { fit: cur.fit === false });
+}
+
+function toggleMermaidSync(id) {
+  const cur = _getMermaidState(id);
+  const nextSynced = cur.synced === false;
+  if (nextSynced) {
+    const g = _getGlobalMermaidState();
+    _applyMermaidState(id, {
+      showSource: g.showSource,
+      fit: g.fit,
+      synced: true
+    }, true);
+  } else {
+    _applyMermaidState(id, {
+      showSource: cur.showSource,
+      fit: cur.fit,
+      synced: false
+    }, true);
+  }
+  updateGlobalMermaidControlsUi();
+}
+
+function toggleAllMermaidSource() {
+  const g = _getGlobalMermaidState();
+  _applyParentMermaidPatch({ showSource: !g.showSource });
+}
+
+function toggleAllMermaidFit() {
+  const g = _getGlobalMermaidState();
+  _applyParentMermaidPatch({ fit: g.fit === false });
+}
+
+function resyncAllMermaid() {
+  const g = _getGlobalMermaidState();
+  _getAllMermaidIds().forEach(id => {
+    _applyMermaidState(id, {
+      showSource: g.showSource,
+      fit: g.fit,
+      synced: true
+    }, true);
+  });
+  updateGlobalMermaidControlsUi();
+}
+
+function initMermaidSyncBlocks() {
+  const blocks = Array.from(document.querySelectorAll('.mermaid-block'));
+  const total = blocks.length;
+  blocks.forEach((block, idx) => {
+    const diagId = block.id.replace('block-', '');
+    if (total > 1) {
+      const titleLabel = block.querySelector('.mermaid-title .ui-text');
+      if (titleLabel) {
+        titleLabel.dataset.uiText = 'Diagrama Mermaid ' + (idx + 1) + '/' + total;
+      }
+    }
+    const state = _loadMermaidState(diagId);
+    _applyMermaidState(diagId, state, false);
+  });
+  updateGlobalMermaidControlsUi();
 }
 
 function toggleMermaidExportMenu(id, event) {
@@ -380,7 +685,11 @@ async function renderMermaidDiagrams() {
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', renderMermaidDiagrams);
+  document.addEventListener('DOMContentLoaded', () => {
+    initMermaidSyncBlocks();
+    renderMermaidDiagrams();
+  });
 } else {
+  initMermaidSyncBlocks();
   renderMermaidDiagrams();
 }

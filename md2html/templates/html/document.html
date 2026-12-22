@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es"{html_class_attr} data-font-size="{font_size}" data-default-font-size="{font_size}" data-default-wide="{default_wide}" data-default-toc-hidden="{default_toc_hidden}">
+<html lang="es"{html_class_attr} data-font-size="{font_size}" data-default-font-size="{font_size}" data-default-wide="{default_wide}" data-default-toc-hidden="{default_toc_hidden}" data-default-table-view="{default_table_view}" data-default-table-list-headers="{default_table_list_headers}" data-default-elements-sync="{default_elements_sync}" data-default-table-list-style="{default_table_list_style}" data-default-code-wrap="{default_code_wrap}" data-default-mermaid-show-source="{default_mermaid_show_source}" data-default-mermaid-fit="{default_mermaid_fit}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -25,40 +25,41 @@
       </div>
       <div class="nav-actions-group">
         {toc_toggle}
-        <button type="button" class="theme-toggle-btn{wide_active_cls}" id="wide-mode-btn" onclick="toggleWideMode()" aria-pressed="{wide_aria_pressed}" title="{wide_title}">
-          {icon_wide_mode}
-          <span class="ui-text" data-ui-text="Ancho"></span>
-        </button>
-        <div class="font-size-wrapper">
-          <button type="button" class="theme-toggle-btn" id="font-size-btn" onclick="toggleFontSizeMenu(event)" aria-expanded="false" aria-controls="font-size-menu" title="Cambiar tamaño del texto">
-            {icon_font_size}
-            <span class="ui-text" id="font-size-label" data-ui-text="Texto: {font_size_label}"></span>
+        <div class="doc-settings-wrapper">
+          <button type="button" class="theme-toggle-btn doc-settings-btn" id="doc-settings-btn" onclick="toggleDocSettingsMenu(event)" aria-expanded="false" aria-controls="doc-settings-menu" title="Configuración de lectura y bloques">
+            {icon_settings}
+            <span class="ui-text" data-ui-text="Configuración"></span>
             {icon_chevron_down}
           </button>
-          <div class="font-size-menu" id="font-size-menu" role="menu" aria-label="Tamaño de texto">
-            <button type="button" class="font-size-option" data-size="xs" onclick="setFontSize('xs')" role="menuitem">
-              <span class="font-size-code ui-text" data-ui-text="XS"></span>
-              <span class="ui-text" data-ui-text="Muy chico"></span>
-            </button>
-            <button type="button" class="font-size-option" data-size="sm" onclick="setFontSize('sm')" role="menuitem">
-              <span class="font-size-code ui-text" data-ui-text="S"></span>
-              <span class="ui-text" data-ui-text="Chico"></span>
-            </button>
-            <button type="button" class="font-size-option" data-size="md" onclick="setFontSize('md')" role="menuitem">
-              <span class="font-size-code ui-text" data-ui-text="M"></span>
-              <span class="ui-text" data-ui-text="Mediano"></span>
-            </button>
-            <button type="button" class="font-size-option" data-size="lg" onclick="setFontSize('lg')" role="menuitem">
-              <span class="font-size-code ui-text" data-ui-text="L"></span>
-              <span class="ui-text" data-ui-text="Grande"></span>
-            </button>
-            <button type="button" class="font-size-option" data-size="xl" onclick="setFontSize('xl')" role="menuitem">
-              <span class="font-size-code ui-text" data-ui-text="XL"></span>
-              <span class="ui-text" data-ui-text="Muy grande"></span>
-            </button>
+          <div class="doc-settings-menu" id="doc-settings-menu" role="dialog" aria-label="Configuración del documento">
+            <div class="doc-settings-section" id="doc-settings-reading">
+              <div class="doc-settings-section-header">
+                <span class="ui-text" data-ui-text="Lectura"></span>
+                <span class="doc-settings-badge ui-text" id="font-size-label" data-ui-text="Texto: {font_size_label}"></span>
+              </div>
+              <div class="doc-settings-row doc-settings-row-stack">
+                <span class="doc-settings-label ui-text" data-ui-text="Tamaño de texto"></span>
+                <div class="doc-seg-group" id="font-size-control" role="group" aria-label="Tamaño de texto">
+                  <button type="button" class="doc-seg-btn" data-size="xs" onclick="setFontSize('xs')" title="Muy chico"><span class="ui-text" data-ui-text="XS"></span></button>
+                  <button type="button" class="doc-seg-btn" data-size="sm" onclick="setFontSize('sm')" title="Chico"><span class="ui-text" data-ui-text="S"></span></button>
+                  <button type="button" class="doc-seg-btn" data-size="md" onclick="setFontSize('md')" title="Mediano"><span class="ui-text" data-ui-text="M"></span></button>
+                  <button type="button" class="doc-seg-btn" data-size="lg" onclick="setFontSize('lg')" title="Grande"><span class="ui-text" data-ui-text="L"></span></button>
+                  <button type="button" class="doc-seg-btn" data-size="xl" onclick="setFontSize('xl')" title="Muy grande"><span class="ui-text" data-ui-text="XL"></span></button>
+                </div>
+              </div>
+              <div class="doc-settings-row">
+                <span class="doc-settings-label ui-text" data-ui-text="Ancho completo"></span>
+                <button type="button" class="doc-toggle-pill{wide_active_cls}" id="wide-mode-btn" onclick="toggleWideMode()" aria-pressed="{wide_aria_pressed}" title="{wide_title}">
+                  {icon_wide_mode}
+                  <span class="ui-text" data-ui-text="Ancho"></span>
+                </button>
+              </div>
+            </div>
+            {table_settings_section}
+            {code_settings_section}
+            {mermaid_settings_section}
           </div>
         </div>
-        {code_read_toggle}
         <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
           <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
           <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -411,8 +412,10 @@
       if (label) {{
         label.dataset.uiText = 'Texto: ' + FONT_SIZE_LABELS[valid];
       }}
-      document.querySelectorAll('#font-size-menu .font-size-option').forEach(opt => {{
-        opt.classList.toggle('active', opt.dataset.size === valid);
+      document.querySelectorAll('#font-size-control .doc-seg-btn').forEach(opt => {{
+        const active = opt.dataset.size === valid;
+        opt.classList.toggle('active', active);
+        opt.setAttribute('aria-pressed', active ? 'true' : 'false');
       }});
       if (persist) {{
         try {{
@@ -430,40 +433,43 @@
       applyFontSize(saved || fallback, false);
     }}
 
-    function closeFontSizeMenu() {{
-      const menu = document.getElementById('font-size-menu');
-      const btn = document.getElementById('font-size-btn');
+    function closeDocSettingsMenu() {{
+      const menu = document.getElementById('doc-settings-menu');
+      const btn = document.getElementById('doc-settings-btn');
       if (menu) menu.classList.remove('show');
-      if (btn) btn.setAttribute('aria-expanded', 'false');
+      if (btn) {{
+        btn.classList.remove('active');
+        btn.setAttribute('aria-expanded', 'false');
+      }}
     }}
 
-    function toggleFontSizeMenu(event) {{
+    function toggleDocSettingsMenu(event) {{
       if (event) {{
         event.preventDefault();
         event.stopPropagation();
       }}
-      const menu = document.getElementById('font-size-menu');
-      const btn = document.getElementById('font-size-btn');
+      const menu = document.getElementById('doc-settings-menu');
+      const btn = document.getElementById('doc-settings-btn');
       if (!menu || !btn) return;
       const isOpen = menu.classList.toggle('show');
+      btn.classList.toggle('active', isOpen);
       btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     }}
 
     function setFontSize(size) {{
       applyFontSize(size, true);
-      closeFontSizeMenu();
     }}
 
     document.addEventListener('click', (e) => {{
-      const wrapper = document.querySelector('.font-size-wrapper');
+      const wrapper = document.querySelector('.doc-settings-wrapper');
       if (wrapper && !wrapper.contains(e.target)) {{
-        closeFontSizeMenu();
+        closeDocSettingsMenu();
       }}
     }});
 
     document.addEventListener('keydown', (e) => {{
       if (e.key === 'Escape') {{
-        closeFontSizeMenu();
+        closeDocSettingsMenu();
         if (typeof closeFloatingToc === 'function') {{
           closeFloatingToc();
         }}
@@ -737,6 +743,8 @@
     }}
     initTocScrollSpy();
   </script>
+{code_scripts}
+{table_scripts}
 {mermaid_scripts}
 {math_scripts}
 </body>

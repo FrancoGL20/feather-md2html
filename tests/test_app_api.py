@@ -424,6 +424,138 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertNotIn('class="wide-mode"', html_ovr)
         self.assertIn('data-ui-text="Texto: XS"', html_ovr)
 
+    def test_post_config_updates_table_view_preferences_and_applies_to_conversion(self):
+        status_cfg, _, cfg_data = self._http_post_json("/api/config", {
+            "table_default_view": "list",
+            "table_list_show_headers": False,
+        })
+        self.assertEqual(status_cfg, 200)
+        self.assertEqual(cfg_data.get("table_default_view"), "list")
+        self.assertFalse(cfg_data.get("table_list_show_headers"))
+
+        saved_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertEqual(saved_cfg.get("table_default_view"), "list")
+        self.assertFalse(saved_cfg.get("table_list_show_headers"))
+
+        table_md = (
+            "# Comparativa\n\n"
+            "| Opción | Detalle |\n"
+            "| --- | --- |\n"
+            "| B1 | Arranque inmediato |\n"
+        )
+        status_conv, _, conv_data = self._http_post_json("/api/convert", {
+            "text": table_md,
+            "custom_title": "Doc Tabla Lista",
+            "auto_open": False,
+        })
+        self.assertEqual(status_conv, 200)
+        html_out = Path(conv_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-default-table-view="list"', html_out)
+        self.assertIn('data-default-table-list-headers="false"', html_out)
+        self.assertIn('class="table-block"', html_out)
+
+        status_ovr, _, ovr_data = self._http_post_json("/api/convert", {
+            "text": table_md,
+            "custom_title": "Override Tabla Normal",
+            "table_default_view": "table",
+            "table_list_show_headers": True,
+            "auto_open": False,
+        })
+        self.assertEqual(status_ovr, 200)
+        html_ovr = Path(ovr_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-default-table-view="table"', html_ovr)
+        self.assertIn('data-default-table-list-headers="true"', html_ovr)
+
+    def test_spa_serves_tabbed_preferences_and_element_default_controls(self):
+        status_html, _, html_bytes = self._http_get("/")
+        self.assertEqual(status_html, 200)
+        html_text = html_bytes.decode("utf-8")
+        for token in (
+            "prefsTabGeneral",
+            "prefsTabElements",
+            "prefsTabStorage",
+            "prefsTabSystem",
+            "switchPrefsTab",
+            "elementsSyncDefaultToggle",
+            "tableListStyleSelect",
+            "codeWrapDefaultToggle",
+            "mermaidShowSourceDefaultToggle",
+            "mermaidFitDefaultToggle",
+        ):
+            self.assertIn(token, html_text)
+
+        status_js, _, js_bytes = self._http_get("/app.js")
+        self.assertEqual(status_js, 200)
+        js_text = js_bytes.decode("utf-8")
+        for fn in (
+            "function switchPrefsTab",
+            "function saveTableListStyle",
+            "function toggleElementsSyncDefault",
+            "function toggleCodeWrapDefault",
+            "function toggleMermaidShowSourceDefault",
+            "function toggleMermaidFitDefault",
+        ):
+            self.assertIn(fn, js_text)
+
+    def test_post_config_updates_element_sync_and_block_defaults_and_applies_to_conversion(self):
+        status_cfg, _, cfg_data = self._http_post_json("/api/config", {
+            "table_list_style": "ol",
+            "elements_sync_default": False,
+            "code_wrap_default": False,
+            "mermaid_show_source_default": True,
+            "mermaid_fit_default": False,
+        })
+        self.assertEqual(status_cfg, 200)
+        self.assertEqual(cfg_data.get("table_list_style"), "ol")
+        self.assertFalse(cfg_data.get("elements_sync_default"))
+        self.assertFalse(cfg_data.get("code_wrap_default"))
+        self.assertTrue(cfg_data.get("mermaid_show_source_default"))
+        self.assertFalse(cfg_data.get("mermaid_fit_default"))
+
+        saved_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertEqual(saved_cfg.get("table_list_style"), "ol")
+        self.assertFalse(saved_cfg.get("elements_sync_default"))
+        self.assertFalse(saved_cfg.get("code_wrap_default"))
+        self.assertTrue(saved_cfg.get("mermaid_show_source_default"))
+        self.assertFalse(saved_cfg.get("mermaid_fit_default"))
+
+        full_md = (
+            "# Doc Completo\n\n"
+            "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n"
+            "```python\nprint('hi')\n```\n\n"
+            "```mermaid\ngraph TD\n  A-->B\n```\n"
+        )
+        status_conv, _, conv_data = self._http_post_json("/api/convert", {
+            "text": full_md,
+            "custom_title": "Doc Defaults Bloques",
+            "auto_open": False,
+        })
+        self.assertEqual(status_conv, 200)
+        html_out = Path(conv_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-default-table-list-style="ol"', html_out)
+        self.assertIn('data-default-elements-sync="false"', html_out)
+        self.assertIn('data-default-code-wrap="false"', html_out)
+        self.assertIn('data-default-mermaid-show-source="true"', html_out)
+        self.assertIn('data-default-mermaid-fit="false"', html_out)
+
+        status_ovr, _, ovr_data = self._http_post_json("/api/convert", {
+            "text": full_md,
+            "custom_title": "Override Defaults Bloques",
+            "table_list_style": "ul",
+            "elements_sync_default": True,
+            "code_wrap_default": True,
+            "mermaid_show_source_default": False,
+            "mermaid_fit_default": True,
+            "auto_open": False,
+        })
+        self.assertEqual(status_ovr, 200)
+        html_ovr = Path(ovr_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-default-table-list-style="ul"', html_ovr)
+        self.assertIn('data-default-elements-sync="true"', html_ovr)
+        self.assertIn('data-default-code-wrap="true"', html_ovr)
+        self.assertIn('data-default-mermaid-show-source="false"', html_ovr)
+        self.assertIn('data-default-mermaid-fit="true"', html_ovr)
+
     def test_post_adjust_window(self):
         status, _, data = self._http_post_json("/api/adjust-window", {
             "screen_w": 1920,

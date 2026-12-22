@@ -81,9 +81,18 @@ from md2html.core.services import (
     run_watchdog_loop,
 )
 from md2html.core.services.conversion_service import (
+    DEFAULT_CODE_WRAP,
+    DEFAULT_ELEMENTS_SYNC,
     DEFAULT_FONT_SIZE,
+    DEFAULT_MERMAID_FIT,
+    DEFAULT_MERMAID_SHOW_SOURCE,
+    DEFAULT_TABLE_LIST_SHOW_HEADERS,
+    DEFAULT_TABLE_LIST_STYLE,
+    DEFAULT_TABLE_VIEW,
     convert_and_update_library,
     normalize_font_size,
+    normalize_table_list_style,
+    normalize_table_view,
 )
 from md2html.core.services.retention_service import (
     DEFAULT_CLEANUP_MARGIN_MB,
@@ -412,6 +421,23 @@ def convert_clipboard_now(mode: Optional[str] = None) -> Dict[str, Any]:
                 cfg.get("output_font_size", DEFAULT_FONT_SIZE)
             ),
             wide_mode=bool(cfg.get("wide_mode", False)),
+            table_default_view=normalize_table_view(
+                cfg.get("table_default_view", DEFAULT_TABLE_VIEW)
+            ),
+            table_list_show_headers=bool(
+                cfg.get("table_list_show_headers", DEFAULT_TABLE_LIST_SHOW_HEADERS)
+            ),
+            table_list_style=normalize_table_list_style(
+                cfg.get("table_list_style", DEFAULT_TABLE_LIST_STYLE)
+            ),
+            elements_sync_default=bool(
+                cfg.get("elements_sync_default", DEFAULT_ELEMENTS_SYNC)
+            ),
+            code_wrap_default=bool(cfg.get("code_wrap_default", DEFAULT_CODE_WRAP)),
+            mermaid_show_source_default=bool(
+                cfg.get("mermaid_show_source_default", DEFAULT_MERMAID_SHOW_SOURCE)
+            ),
+            mermaid_fit_default=bool(cfg.get("mermaid_fit_default", DEFAULT_MERMAID_FIT)),
         )
         add_recent_conversion(res)
 

@@ -39,6 +39,13 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
         self.assertFalse(config.get("toc_collapsed", True))
         self.assertEqual(config.get("output_font_size"), "md")
         self.assertFalse(config.get("wide_mode", True))
+        self.assertEqual(config.get("table_default_view"), "table")
+        self.assertTrue(config.get("table_list_show_headers", False))
+        self.assertEqual(config.get("table_list_style"), "ul")
+        self.assertTrue(config.get("elements_sync_default", False))
+        self.assertTrue(config.get("code_wrap_default", False))
+        self.assertFalse(config.get("mermaid_show_source_default", True))
+        self.assertTrue(config.get("mermaid_fit_default", False))
         self.assertFalse(config.get("auto_cleanup_enabled", True))
         self.assertEqual(config.get("max_library_size_mb"), 100)
         self.assertEqual(config.get("cleanup_margin_mb"), 5)
@@ -139,6 +146,72 @@ class TestConfigAndHistory(IsolatedEnvironmentTestCase):
         config2 = app.get_or_create_config()
         self.assertEqual(config2["output_font_size"], "md")
         self.assertFalse(config2["wide_mode"])
+
+    def test_table_view_and_headers_config_sanitization(self):
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "table_default_view": "Lista",
+                "table_list_show_headers": 0,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        cfg1 = app.get_or_create_config()
+        self.assertEqual(cfg1["table_default_view"], "list")
+        self.assertFalse(cfg1["table_list_show_headers"])
+
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "table_default_view": "invalid-view",
+                "table_list_show_headers": 1,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        cfg2 = app.get_or_create_config()
+        self.assertEqual(cfg2["table_default_view"], "table")
+        self.assertTrue(cfg2["table_list_show_headers"])
+
+    def test_block_sync_and_element_defaults_config_sanitization(self):
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "table_list_style": "Numerada",
+                "elements_sync_default": 0,
+                "code_wrap_default": 0,
+                "mermaid_show_source_default": 1,
+                "mermaid_fit_default": 0,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        cfg1 = app.get_or_create_config()
+        self.assertEqual(cfg1["table_list_style"], "ol")
+        self.assertFalse(cfg1["elements_sync_default"])
+        self.assertFalse(cfg1["code_wrap_default"])
+        self.assertTrue(cfg1["mermaid_show_source_default"])
+        self.assertFalse(cfg1["mermaid_fit_default"])
+
+        self.test_config.write_text(
+            json.dumps({
+                "root_dir": str(self.test_root),
+                "table_list_style": "invalid-style",
+                "elements_sync_default": 1,
+                "code_wrap_default": 1,
+                "mermaid_show_source_default": 0,
+                "mermaid_fit_default": 1,
+                "recent_conversions": [],
+            }),
+            encoding="utf-8",
+        )
+        cfg2 = app.get_or_create_config()
+        self.assertEqual(cfg2["table_list_style"], "ul")
+        self.assertTrue(cfg2["elements_sync_default"])
+        self.assertTrue(cfg2["code_wrap_default"])
+        self.assertFalse(cfg2["mermaid_show_source_default"])
+        self.assertTrue(cfg2["mermaid_fit_default"])
 
     def test_retention_config_sanitizes_invalid_values(self):
         self.test_config.write_text(

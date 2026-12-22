@@ -147,22 +147,120 @@ body {
   position: absolute;
   top: 34px;
   right: 0;
-  width: 328px;
+  width: 392px;
+  max-width: calc(100vw - 24px);
   max-height: calc(100vh - 56px);
   overflow-y: auto;
   background: var(--card-alt);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: 9px;
   padding: 11px 12px;
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
   display: none;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   z-index: 250;
 }
 
 .prefs-popover.open {
   display: flex;
+}
+
+.prefs-header-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.prefs-popover-title-text {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+
+.prefs-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.prefs-tab-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+.prefs-tab-btn:hover {
+  color: var(--text);
+}
+
+.prefs-tab-btn.active {
+  background: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.prefs-tab-panel {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prefs-tab-panel.active {
+  display: flex;
+}
+
+.prefs-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.prefs-card-accent {
+  border-color: rgba(123, 147, 201, 0.35);
+  background: linear-gradient(180deg, var(--primary-surface) 0%, var(--card) 100%);
+}
+
+.prefs-card-title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-faint);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.prefs-hint {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.38;
+  margin-top: -2px;
 }
 
 .prefs-popover-title {

@@ -6,6 +6,7 @@ Transforms Markdown documents into structured HTML with TOC, GitHub callout aler
 interactive Mermaid diagram cards, LaTeX MathJax blocks, and responsive tables.
 """
 
+import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -38,8 +39,15 @@ from md2html.templates.icons import (
     ICON_CODE,
     ICON_COPY,
     ICON_DIAGRAM,
+    ICON_DOC,
     ICON_EXPORT,
     ICON_EXTERNAL,
+    ICON_FIT_WIDTH,
+    ICON_LIST,
+    ICON_LIST_ORDERED,
+    ICON_SYNC,
+    ICON_TABLE,
+    ICON_TAG,
     ICON_TOC_HIDE,
     ICON_TOC_PIN,
     ICON_WRAP,
@@ -84,6 +92,14 @@ def _build_mermaid_card_html(diag_id: str, esc_code: str) -> str:
         f'      <span class="ui-text" data-ui-text="Diagrama Mermaid"></span>\n'
         f"    </div>\n"
         f'    <div class="mermaid-actions">\n'
+        f'      <button type="button" class="copy-btn sync-btn active" onclick="toggleMermaidSync(\'{diag_id}\')" aria-pressed="true" title="Sincronizado con el documento (clic para independizar)">\n'
+        f"        {ICON_SYNC}\n"
+        f'        <span class="ui-text" data-ui-text="Sync"></span>\n'
+        f"      </button>\n"
+        f'      <button type="button" class="copy-btn fit-btn active" onclick="toggleMermaidFit(\'{diag_id}\', this)" aria-pressed="true" title="Alternar entre ajustar al ancho y tamaño real con scroll">\n'
+        f"        {ICON_FIT_WIDTH}\n"
+        f'        <span class="ui-text" data-ui-text="Ajustar"></span>\n'
+        f"      </button>\n"
         f'      <div class="mermaid-export-wrapper">\n'
         f'        <button class="copy-btn export-btn" onclick="toggleMermaidExportMenu(\'{diag_id}\', event)" title="Exportar diagrama en SVG, PNG o JPG">\n'
         f"          {ICON_EXPORT}\n"
@@ -199,78 +215,178 @@ def _split_table_row(row_line: str) -> List[str]:
     return cells
 
 
-def _render_table_block(table_lines: List[str], has_separator: bool) -> str:
-    """Renders a contiguous sequence of Markdown table lines into a .table-container HTML block."""
+def _build_table_block_html(
+    table_id: str,
+    headers_raw: List[str],
+    rows_raw: List[List[str]],
+    align_names: List[str],
+    math_ctx: Optional[MathContext] = None,
+) -> str:
+    """Builds the interactive .table-block wrapper with silent controls, table view, and list view placeholder."""
+    col_count = max(len(headers_raw), max((len(r) for r in rows_raw), default=0))
+    row_count = len(rows_raw)
+
+    norm_headers = [headers_raw[c] if c < len(headers_raw) else "" for c in range(col_count)]
+    norm_aligns = [align_names[c] if c < len(align_names) else "" for c in range(col_count)]
+    norm_rows = [
+        [r[c] if c < len(r) else "" for c in range(col_count)]
+        for r in rows_raw
+    ]
+
+    align_attrs = [
+        f' style="text-align: {a};"' if a in ("left", "center", "right") else ""
+        for a in norm_aligns
+    ]
+
+    th_html = "".join(
+        f"<th{align_attrs[col]}>{inline_formatting(h)}</th>"
+        for col, h in enumerate(norm_headers)
+    )
+    tr_html = []
+    for row in norm_rows:
+        tds = "".join(
+            f"<td{align_attrs[col]}>{inline_formatting(c)}</td>"
+            for col, c in enumerate(row)
+        )
+        tr_html.append(f"<tr>{tds}</tr>")
+
+    def _restore_md(cell: str) -> str:
+        return math_ctx.restore_markdown(cell) if math_ctx is not None else cell
+
+    raw_payload = {
+        "headers": [_restore_md(h) for h in norm_headers],
+        "alignments": norm_aligns,
+        "rows": [[_restore_md(c) for c in row] for row in norm_rows],
+    }
+    raw_table_attr = escape_attr(json.dumps(raw_payload, ensure_ascii=False))
+    tbody_html = "".join(tr_html)
+
+    return (
+        f'<div class="table-block" id="{table_id}" data-table-id="{table_id}" data-raw-table="{raw_table_attr}">\n'
+        f'  <div class="table-header" aria-hidden="true">\n'
+        f'    <div class="table-title">\n'
+        f"      {ICON_TABLE}\n"
+        f'      <span class="ui-text" data-ui-text="Tabla"></span>\n'
+        f'      <span class="table-meta ui-text" data-ui-text="{row_count} × {col_count}"></span>\n'
+        f"    </div>\n"
+        f'    <div class="table-actions">\n'
+        f'      <div class="table-seg-group" role="group" aria-label="Vista de tabla">\n'
+        f'        <button type="button" class="table-seg-btn active" data-view-target="table" onclick="setTableView(\'{table_id}\', \'table\')" aria-pressed="true" title="Ver como tabla">\n'
+        f"          {ICON_TABLE}\n"
+        f'          <span class="ui-text" data-ui-text="Tabla"></span>\n'
+        f"        </button>\n"
+        f'        <button type="button" class="table-seg-btn" data-view-target="list" onclick="setTableView(\'{table_id}\', \'list\')" aria-pressed="false" title="Convertir vista a lista">\n'
+        f"          {ICON_LIST}\n"
+        f'          <span class="ui-text" data-ui-text="Lista"></span>\n'
+        f"        </button>\n"
+        f"      </div>\n"
+        f'      <button type="button" class="table-action-btn table-list-only table-headers-btn active" onclick="toggleTableListHeaders(\'{table_id}\')" aria-pressed="true" title="Mostrar u ocultar encabezados de columna en la lista">\n'
+        f"        {ICON_TAG}\n"
+        f'        <span class="ui-text" data-ui-text="Títulos"></span>\n'
+        f"      </button>\n"
+        f'      <button type="button" class="table-action-btn table-list-only table-style-btn" onclick="toggleTableListStyle(\'{table_id}\')" aria-pressed="false" title="Alternar entre viñetas y lista numerada">\n'
+        f"        {ICON_LIST_ORDERED}\n"
+        f'        <span class="ui-text" data-ui-text="• / 1."></span>\n'
+        f"      </button>\n"
+        f'      <button type="button" class="table-action-btn table-sync-btn active" onclick="toggleTableSync(\'{table_id}\')" aria-pressed="true" title="Sincronizado con el documento (clic para independizar)">\n'
+        f"        {ICON_SYNC}\n"
+        f'        <span class="ui-text" data-ui-text="Sync"></span>\n'
+        f"      </button>\n"
+        f'      <div class="table-copy-wrapper">\n'
+        f'        <button type="button" class="table-action-btn table-copy-btn" onclick="toggleTableCopyMenu(\'{table_id}\', event)" aria-expanded="false" aria-controls="table-copy-menu-{table_id}" title="Copiar tabla en distintos formatos">\n'
+        f"          {ICON_COPY}\n"
+        f'          <span class="ui-text" data-ui-text="Copiar"></span>\n'
+        f"          {ICON_CHEVRON_DOWN}\n"
+        f"        </button>\n"
+        f'        <div class="table-copy-menu" id="table-copy-menu-{table_id}" role="menu">\n'
+        f'          <div class="table-copy-menu-header ui-text" data-ui-text="Copiar tabla como"></div>\n'
+        f'          <button type="button" class="table-copy-item" onclick="copyTableAs(\'{table_id}\', \'markdown\')" role="menuitem">\n'
+        f"            {ICON_CODE}\n"
+        f'            <span class="ui-text" data-ui-text="Markdown (GFM)"></span>\n'
+        f"          </button>\n"
+        f'          <button type="button" class="table-copy-item" onclick="copyTableAs(\'{table_id}\', \'excel\')" role="menuitem">\n'
+        f"            {ICON_TABLE}\n"
+        f'            <span class="ui-text" data-ui-text="Excel / Sheets (TSV)"></span>\n'
+        f"          </button>\n"
+        f'          <button type="button" class="table-copy-item" onclick="copyTableAs(\'{table_id}\', \'notion\')" role="menuitem">\n'
+        f"            {ICON_DOC}\n"
+        f'            <span class="ui-text" data-ui-text="Notion / Docs (Tabla rica)"></span>\n'
+        f"          </button>\n"
+        f'          <div class="table-copy-menu-sep"></div>\n'
+        f'          <div class="table-copy-menu-header ui-text" data-ui-text="Copiar vista lista"></div>\n'
+        f'          <button type="button" class="table-copy-item" onclick="copyTableAs(\'{table_id}\', \'list\')" role="menuitem">\n'
+        f"            {ICON_LIST}\n"
+        f'            <span class="ui-text" data-ui-text="Lista Markdown"></span>\n'
+        f"          </button>\n"
+        f"        </div>\n"
+        f"      </div>\n"
+        f"    </div>\n"
+        f"  </div>\n"
+        f'  <div class="table-container">\n'
+        f"    <table>\n"
+        f"      <thead><tr>{th_html}</tr></thead>\n"
+        f"      <tbody>{tbody_html}</tbody>\n"
+        f"    </table>\n"
+        f"  </div>\n"
+        f'  <div class="table-list-view" id="table-list-{table_id}" hidden aria-hidden="true"></div>\n'
+        f"</div>"
+    )
+
+
+def _render_table_block(
+    table_lines: List[str],
+    has_separator: bool,
+    table_id: str = "table-1",
+    math_ctx: Optional[MathContext] = None,
+) -> str:
+    """Renders a contiguous sequence of Markdown table lines into an interactive .table-block."""
     if has_separator:
         headers = _split_table_row(table_lines[0])
         align_cells = _split_table_row(table_lines[1])
-        alignments = []
+        align_names = []
         for a in align_cells:
-            if a.startswith(":") and a.endswith(":"):
-                alignments.append('style="text-align: center;"')
-            elif a.endswith(":"):
-                alignments.append('style="text-align: right;"')
-            elif a.startswith(":"):
-                alignments.append('style="text-align: left;"')
+            a_s = a.strip()
+            if a_s.startswith(":") and a_s.endswith(":"):
+                align_names.append("center")
+            elif a_s.endswith(":"):
+                align_names.append("right")
+            elif a_s.startswith(":"):
+                align_names.append("left")
             else:
-                alignments.append("")
+                align_names.append("")
         data_rows = table_lines[2:]
     else:
         headers = _split_table_row(table_lines[0])
-        alignments = ["" for _ in headers]
+        align_names = ["" for _ in headers]
         data_rows = table_lines[1:]
 
-    th_html = "".join(
-        [
-            f"<th {alignments[col] if col < len(alignments) else ''}>{inline_formatting(h)}</th>"
-            for col, h in enumerate(headers)
-        ]
-    )
-    tr_html = []
-    for r_line in data_rows:
-        cells = _split_table_row(r_line)
-        tds = "".join(
-            [
-                f"<td {alignments[col] if col < len(alignments) else ''}>{inline_formatting(c)}</td>"
-                for col, c in enumerate(cells)
-            ]
-        )
-        tr_html.append(f"<tr>{tds}</tr>")
-
-    return (
-        f'<div class="table-container">\n'
-        f"  <table>\n"
-        f"    <thead><tr>{th_html}</tr></thead>\n"
-        f'    <tbody>{"".join(tr_html)}</tbody>\n'
-        f"  </table>\n"
-        f"</div>"
+    rows_raw = [_split_table_row(r_line) for r_line in data_rows]
+    return _build_table_block_html(
+        table_id=table_id,
+        headers_raw=headers,
+        rows_raw=rows_raw,
+        align_names=align_names,
+        math_ctx=math_ctx,
     )
 
 
-def _render_tsv_table_block(tsv_lines: List[str]) -> str:
-    """Renders a sequence of tab-separated lines into a .table-container HTML block."""
+def _render_tsv_table_block(
+    tsv_lines: List[str],
+    table_id: str = "table-1",
+    math_ctx: Optional[MathContext] = None,
+) -> str:
+    """Renders a sequence of tab-separated lines into an interactive .table-block."""
     if not tsv_lines:
         return ""
     headers = [c.strip() for c in tsv_lines[0].split("\t")]
-    data_rows = tsv_lines[1:]
-    th_html = "".join([f"<th>{inline_formatting(h)}</th>" for h in headers])
-    tr_html = []
-    for r_line in data_rows:
-        cells = [c.strip() for c in r_line.split("\t")]
-        tds = "".join(
-            [
-                f"<td>{inline_formatting(cells[col] if col < len(cells) else '')}</td>"
-                for col in range(len(headers))
-            ]
-        )
-        tr_html.append(f"<tr>{tds}</tr>")
-    return (
-        f'<div class="table-container">\n'
-        f"  <table>\n"
-        f"    <thead><tr>{th_html}</tr></thead>\n"
-        f'    <tbody>{"".join(tr_html)}</tbody>\n'
-        f"  </table>\n"
-        f"</div>"
+    align_names = ["" for _ in headers]
+    rows_raw = [[c.strip() for c in r_line.split("\t")] for r_line in tsv_lines[1:]]
+    return _build_table_block_html(
+        table_id=table_id,
+        headers_raw=headers,
+        rows_raw=rows_raw,
+        align_names=align_names,
+        math_ctx=math_ctx,
     )
 
 
@@ -324,7 +440,10 @@ def parse_markdown(
     title_line_consumed = False
     mermaid_count = 0
     has_mermaid = False
+    code_count = 0
     has_code = False
+    table_count = 0
+    has_table = False
 
     def _next_unique_slug(text: str) -> str:
         base = slugify(text)
@@ -333,7 +452,7 @@ def parse_markdown(
         return base if count == 1 else f"{base}-{count}"
 
     def render_code_block_helper(code_raw: str, lang: str) -> str:
-        nonlocal mermaid_count, has_mermaid, has_code
+        nonlocal mermaid_count, has_mermaid, code_count, has_code
         lang_lower = (lang or "").lower().strip()
 
         if lang_lower == "mermaid":
@@ -348,6 +467,7 @@ def parse_markdown(
             math_ctx.has_math = True
             return build_math_block_html(code_raw, math_block_id)
 
+        code_count += 1
         has_code = True
         code_html = highlight_code_block(code_raw, lang)
         if not read_code_aloud:
@@ -361,6 +481,10 @@ def parse_markdown(
             f'  <div class="code-header" aria-hidden="true">\n'
             f'    <span class="ui-text" data-ui-text="{lang_label}"></span>\n'
             f'    <div class="code-actions">\n'
+            f'      <button type="button" class="copy-btn sync-btn active" onclick="toggleCodeSync(this)" aria-pressed="true" title="Sincronizado con el documento (clic para independizar)">\n'
+            f"        {ICON_SYNC}\n"
+            f'        <span class="ui-text" data-ui-text="Sync"></span>\n'
+            f"      </button>\n"
             f'      <button class="copy-btn wrap-btn active" onclick="toggleCodeWrap(this)" title="Desactivar ajuste de línea">\n'
             f"        {ICON_WRAP}\n"
             f'        <span class="ui-text" data-ui-text="Ajuste"></span>\n'
@@ -528,7 +652,16 @@ def parse_markdown(
                         break
 
             if len(table_lines) >= 2:
-                html_blocks.append(_render_table_block(table_lines, has_separator))
+                table_count += 1
+                has_table = True
+                html_blocks.append(
+                    _render_table_block(
+                        table_lines,
+                        has_separator,
+                        table_id=f"table-{table_count}",
+                        math_ctx=math_ctx,
+                    )
+                )
                 i = peek
                 continue
 
@@ -545,7 +678,15 @@ def parse_markdown(
                     else:
                         break
                 if len(tsv_lines) >= 2:
-                    html_blocks.append(_render_tsv_table_block(tsv_lines))
+                    table_count += 1
+                    has_table = True
+                    html_blocks.append(
+                        _render_tsv_table_block(
+                            tsv_lines,
+                            table_id=f"table-{table_count}",
+                            math_ctx=math_ctx,
+                        )
+                    )
                     i = peek
                     continue
 
@@ -666,6 +807,10 @@ def parse_markdown(
         "has_mermaid": has_mermaid,
         "has_math": math_ctx.has_math,
         "has_code": has_code,
+        "has_table": has_table,
+        "table_count": table_count,
+        "code_count": code_count,
+        "mermaid_count": mermaid_count,
     }
 
 

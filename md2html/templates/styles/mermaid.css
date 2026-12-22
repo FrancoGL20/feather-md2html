@@ -122,6 +122,38 @@ html.light .mermaid-header {
   gap: 5px;
 }
 
+.mermaid-block.mermaid-unfit .mermaid-render {
+  justify-content: flex-start;
+}
+
+.mermaid-block.mermaid-unfit .mermaid-render svg {
+  max-width: none !important;
+  width: auto !important;
+  margin: 0;
+}
+
+html.light .mermaid-header .copy-btn {
+  background: var(--card-bg);
+  border-color: var(--border-color);
+  color: var(--text-body);
+}
+
+html.light .mermaid-header .copy-btn:hover {
+  background: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--text-main);
+}
+
+html.light .mermaid-header .copy-btn.active {
+  background: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--text-main);
+}
+
+html.light .mermaid-header .copy-btn.sync-btn:not(.active) {
+  color: var(--text-faint);
+}
+
 .mermaid-render {
   padding: 24px 16px;
   display: flex;

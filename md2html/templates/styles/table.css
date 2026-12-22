@@ -1,0 +1,294 @@
+/* Interactive Tables (Multi-Format Copy & Table/List View Toggle) */
+.table-block {
+  margin: 20px 0;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  overflow: visible;
+}
+
+li > .table-block {
+  margin: 0.6rem 0 0.8rem 0;
+}
+
+.table-block > .table-container {
+  margin: 0;
+  border: none;
+  border-radius: 0 0 6px 6px;
+}
+
+.table-header {
+  background-color: var(--card-alt-bg);
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 5px 5px 0 0;
+  padding: 6px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.table-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-main);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.table-title svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.table-meta {
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--text-faint);
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.table-seg-group {
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.table-seg-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease;
+}
+
+.table-seg-btn:hover {
+  color: var(--text-main);
+}
+
+.table-seg-btn.active {
+  background-color: var(--primary-surface);
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.table-action-btn {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  color: var(--text-body);
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+
+.table-action-btn:hover {
+  background-color: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--text-main);
+}
+
+.table-action-btn:active {
+  transform: translateY(1px);
+}
+
+.table-action-btn.active {
+  background-color: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--text-main);
+}
+
+.table-action-btn.copied {
+  background-color: var(--success-badge-bg);
+  border-color: var(--success-badge-text);
+  color: var(--success-badge-text);
+}
+
+.table-sync-btn {
+  color: var(--text-faint);
+}
+
+.table-sync-btn.active {
+  background-color: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--primary-hover);
+}
+
+.table-block:not(.is-list-view) .table-list-only {
+  display: none;
+}
+
+.table-copy-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.table-copy-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 220px;
+  background-color: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  padding: 6px;
+  box-shadow: var(--shadow-float);
+  z-index: 110;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.table-copy-menu.show {
+  display: flex;
+}
+
+.table-copy-menu-header {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-faint);
+  padding: 4px 8px 2px;
+  user-select: none;
+}
+
+.table-copy-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.table-copy-item svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.table-copy-item:hover {
+  background-color: var(--primary-surface);
+  color: var(--primary);
+}
+
+.table-copy-item:hover svg {
+  color: var(--primary);
+}
+
+.table-copy-menu-sep {
+  height: 1px;
+  background-color: var(--border-color);
+  margin: 4px 2px;
+}
+
+.table-list-view {
+  padding: 14px 20px 16px;
+  background-color: var(--card-bg);
+  border-radius: 0 0 6px 6px;
+  font-size: calc(14.5px * var(--doc-font-scale));
+}
+
+.table-list-root {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+ul.table-list-root {
+  list-style-type: disc;
+}
+
+ol.table-list-root {
+  list-style-type: decimal;
+}
+
+.table-list-item {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+  line-height: 1.62;
+}
+
+.table-list-item:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.table-list-primary {
+  color: var(--text-body);
+}
+
+.table-list-label {
+  font-weight: 600;
+  color: var(--text-main);
+  text-transform: none;
+  margin-right: 0.35em;
+}
+
+.table-list-sub {
+  list-style-type: circle;
+  margin-top: 0.35rem;
+  margin-bottom: 0.1rem;
+  padding-left: 1.4rem;
+}
+
+.table-list-sub-item {
+  margin-bottom: 0.25rem;
+  color: var(--text-body);
+  line-height: 1.58;
+}
+
+.table-list-empty {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+@media print {
+  .table-header { display: none !important; }
+  .table-block { border-color: #cbd5e1; }
+}

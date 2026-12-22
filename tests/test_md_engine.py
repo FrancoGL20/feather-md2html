@@ -1652,6 +1652,7 @@ class _SilentZoneTextInspector:
             "code-header": [],
             "mermaid-header": [],
             "mermaid-loading": [],
+            "table-header": [],
             "footer": [],
             "code-pre": [],
             "main-prose": [],
@@ -1673,6 +1674,7 @@ class _SilentZoneTextInspector:
                     "code-header",
                     "mermaid-header",
                     "mermaid-loading",
+                    "table-header",
                 ):
                     if z in cls_list:
                         matched.append(z)
@@ -1732,6 +1734,9 @@ class TestReadAloudSilence(IsolatedEnvironmentTestCase):
             "  A --> B\n"
             "```\n\n"
             "### Subsección Final\n\n"
+            "| Opción | Detalle |\n"
+            "| --- | --- |\n"
+            "| B1 | Con `código` |\n\n"
             "Párrafo final legible.\n"
         )
         res = md_engine.convert_and_update_library(
@@ -1749,6 +1754,7 @@ class TestReadAloudSilence(IsolatedEnvironmentTestCase):
             "code-header",
             "mermaid-header",
             "mermaid-loading",
+            "table-header",
             "footer",
             "code-pre",
         ):
@@ -1794,7 +1800,7 @@ class TestReadAloudSilence(IsolatedEnvironmentTestCase):
         self.assertTrue(len(inspector.zone_texts["code-pre"]) > 0)
         self.assertIn("suma", " ".join(inspector.zone_texts["code-pre"]))
         self.assertIsNone(inspector.zone_aria_hidden.get("code-pre"))
-        self.assertIn('class="theme-toggle-btn code-read-btn active"', html_out)
+        self.assertIn('class="doc-toggle-pill code-read-btn active"', html_out)
         self.assertIn('data-ui-text="Código: Legible"', html_out)
 
     def test_document_without_code_omits_code_read_toggle_button(self):
@@ -1993,7 +1999,10 @@ class TestTocHierarchyAndCollapse(IsolatedEnvironmentTestCase):
         self.assertIn('data-default-font-size="lg"', html_out)
         self.assertIn('data-default-wide="true"', html_out)
         self.assertIn('id="wide-mode-btn"', html_out)
-        self.assertIn('id="font-size-btn"', html_out)
+        self.assertIn('id="doc-settings-btn"', html_out)
+        self.assertIn('id="doc-settings-menu"', html_out)
+        self.assertIn('id="font-size-control"', html_out)
+        self.assertNotIn('id="doc-settings-code"', html_out)
         self.assertIn('data-ui-text="Texto: L"', html_out)
         self.assertIn('data-ui-text="Ancho"', html_out)
         self.assertLess(Path(res["file_path"]).stat().st_size, 50000)
@@ -2066,6 +2075,215 @@ class TestTocHierarchyAndCollapse(IsolatedEnvironmentTestCase):
         )
         html_m = Path(res_m["file_path"]).read_text(encoding="utf-8")
         self.assertIn(".mermaid-export-menu", html_m)
+
+
+class TestTableInteractiveFeatures(IsolatedEnvironmentTestCase):
+    """Tests for interactive table wrapper, raw Markdown/LaTeX metadata, Zero-Bloatware injection, and defaults."""
+
+    def test_has_table_flag_across_table_types_and_plain_doc(self):
+        self.assertFalse(md_engine.parse_markdown("# Solo texto\n\nSin tablas.")["has_table"])
+        self.assertTrue(
+            md_engine.parse_markdown("| A | B |\n| --- | --- |\n| 1 | 2 |")["has_table"]
+        )
+        self.assertTrue(
+            md_engine.parse_markdown("| A | B |\n| 1 | 2 |")["has_table"]
+        )
+        self.assertTrue(
+            md_engine.parse_markdown("A\tB\n1\t2")["has_table"]
+        )
+
+    def test_zero_bloatware_conditional_injection_and_table_only_styles(self):
+        res_plain = md_engine.convert_and_update_library(
+            "# Sin Tablas\n\nSolo prosa sencilla.\n",
+            str(self.test_root),
+            custom_title="Sin Tablas",
+        )
+        html_plain = Path(res_plain["file_path"]).read_text(encoding="utf-8")
+        self.assertNotIn(".table-copy-menu", html_plain)
+        self.assertNotIn("function setTableView", html_plain)
+        self.assertNotIn("function copyTableAs", html_plain)
+        self.assertLess(Path(res_plain["file_path"]).stat().st_size, 50000)
+
+        res_table = md_engine.convert_and_update_library(
+            (
+                "# Solo Tabla\n\n"
+                "| Opción | Cómo funciona | Pros | Contras |\n"
+                "| --- | --- | --- | --- |\n"
+                "| B1 | Arranque con `pythonw.exe` | Cero código | Choca con VPN |\n"
+                "| B2 | Grace period 45–60 s | Sin falsas alarmas | ~1 min delay |\n"
+            ),
+            str(self.test_root),
+            custom_title="Solo Tabla",
+        )
+        table_path = Path(res_table["file_path"])
+        html_table = table_path.read_text(encoding="utf-8")
+        self.assertIn(".table-copy-menu", html_table)
+        self.assertIn(".table-action-btn", html_table)
+        self.assertIn("function setTableView", html_table)
+        self.assertIn("function copyTableAs", html_table)
+        # Table-only document must NOT pull code.css or mermaid.css
+        self.assertNotIn(".code-indent-box", html_table)
+        self.assertNotIn(".mermaid-export-menu", html_table)
+        self.assertLess(table_path.stat().st_size, 100000)
+
+    def test_table_block_structure_controls_and_raw_markdown_math_preservation(self):
+        import html as html_lib
+        import json
+
+        md = (
+            "| Opción | Fórmula | Enlace | Nota |\n"
+            "| :--- | :---: | ---: | --- |\n"
+            "| **B1** (`pythonw.exe`) | $x^2 + y^2$ | [Docs](https://example.com) | A \\| B |\n"
+        )
+        parsed = md_engine.parse_markdown(md)
+        body = parsed["body"]
+
+        self.assertIn('<div class="table-block" id="table-1" data-table-id="table-1"', body)
+        self.assertIn('<div class="table-header" aria-hidden="true">', body)
+        self.assertIn('<div class="table-container">', body)
+        self.assertIn('<div class="table-list-view" id="table-list-table-1" hidden aria-hidden="true"></div>', body)
+        self.assertIn("setTableView('table-1', 'table')", body)
+        self.assertIn("setTableView('table-1', 'list')", body)
+        self.assertIn("toggleTableListHeaders('table-1')", body)
+        self.assertIn("toggleTableListStyle('table-1')", body)
+        self.assertIn("copyTableAs('table-1', 'markdown')", body)
+        self.assertIn("copyTableAs('table-1', 'excel')", body)
+        self.assertIn("copyTableAs('table-1', 'notion')", body)
+        self.assertIn("copyTableAs('table-1', 'list')", body)
+
+        m = re.search(r'data-raw-table="([^"]+)"', body)
+        self.assertIsNotNone(m)
+        raw_data = json.loads(html_lib.unescape(m.group(1)))
+        self.assertEqual(raw_data["headers"], ["Opción", "Fórmula", "Enlace", "Nota"])
+        self.assertEqual(raw_data["alignments"], ["left", "center", "right", ""])
+        self.assertEqual(
+            raw_data["rows"][0],
+            ["**B1** (`pythonw.exe`)", "$x^2 + y^2$", "[Docs](https://example.com)", "A | B"],
+        )
+        # Ensure math_ctx.restore_html() did NOT leak HTML spans into data-raw-table
+        self.assertNotIn("math-inline", m.group(1))
+        self.assertIn('<span class="math-inline">$x^2 + y^2$</span>', body)
+
+    def test_table_view_normalization_and_html_default_attributes(self):
+        self.assertEqual(md_engine.normalize_table_view("Lista"), "list")
+        self.assertEqual(md_engine.normalize_table_view("LIST"), "list")
+        self.assertEqual(md_engine.normalize_table_view("tabla"), "table")
+        self.assertEqual(md_engine.normalize_table_view("invalid"), "table")
+        self.assertEqual(md_engine.normalize_table_view(True), "table")
+        self.assertEqual(md_engine.normalize_table_view(None), "table")
+
+        res = md_engine.convert_and_update_library(
+            "# Doc Lista\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n",
+            str(self.test_root),
+            table_default_view="list",
+            table_list_show_headers=False,
+        )
+        html_out = Path(res["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-default-table-view="list"', html_out)
+        self.assertIn('data-default-table-list-headers="false"', html_out)
+
+
+class TestGlobalControlsAndBlockSync(IsolatedEnvironmentTestCase):
+    """Tests for block counters, global settings popover sections, sync buttons, and Read Aloud silence."""
+
+    def test_parse_markdown_returns_accurate_block_counts(self):
+        md = (
+            "# Reporte\n\n"
+            "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n"
+            "| C | D |\n| --- | --- |\n| 3 | 4 |\n\n"
+            "```python\nprint(1)\n```\n\n"
+            "```bash\necho ok\n```\n\n"
+            "```js\nconsole.log(2)\n```\n\n"
+            "```mermaid\ngraph TD\n  A-->B\n```\n"
+        )
+        parsed = md_engine.parse_markdown(md)
+        self.assertEqual(parsed["table_count"], 2)
+        self.assertEqual(parsed["code_count"], 3)
+        self.assertEqual(parsed["mermaid_count"], 1)
+
+    def test_plain_doc_omits_block_settings_and_code_sync_script(self):
+        res = md_engine.convert_and_update_library(
+            "# Solo Prosa\n\nUn documento sencillo sin bloques especiales.\n",
+            str(self.test_root),
+            custom_title="Solo Prosa Sync",
+        )
+        out_path = Path(res["file_path"])
+        html_out = out_path.read_text(encoding="utf-8")
+        self.assertNotIn('id="doc-settings-tables"', html_out)
+        self.assertNotIn('id="doc-settings-code"', html_out)
+        self.assertNotIn('id="doc-settings-mermaid"', html_out)
+        self.assertNotIn("function toggleAllCodeWrap", html_out)
+        self.assertNotIn("function setAllTablesView", html_out)
+        self.assertNotIn("function toggleAllMermaidFit", html_out)
+        self.assertLess(out_path.stat().st_size, 50000)
+
+    def test_full_doc_renders_all_global_sections_sync_buttons_and_stays_silent(self):
+        md = (
+            "# Documento Completo\n\n"
+            "| Opción | Pros |\n| --- | --- |\n| B1 | Simple |\n\n"
+            "| Opción | Contras |\n| --- | --- |\n| B2 | Delay |\n\n"
+            "```python\ndef f():\n\treturn 42\n```\n\n"
+            "```mermaid\ngraph TD\n  A-->B\n```\n"
+        )
+        res = md_engine.convert_and_update_library(
+            md,
+            str(self.test_root),
+            read_code_aloud=False,
+            table_default_view="list",
+            table_list_show_headers=False,
+            table_list_style="ol",
+            elements_sync_default=False,
+            code_wrap_default=False,
+            mermaid_show_source_default=True,
+            mermaid_fit_default=False,
+        )
+        html_out = Path(res["file_path"]).read_text(encoding="utf-8")
+
+        # Global settings sections
+        self.assertIn('id="doc-settings-tables"', html_out)
+        self.assertIn('data-ui-text="Tablas (2)"', html_out)
+        self.assertIn('id="doc-settings-code"', html_out)
+        self.assertIn('data-ui-text="Código (1)"', html_out)
+        self.assertIn('id="doc-settings-mermaid"', html_out)
+        self.assertIn('data-ui-text="Diagramas (1)"', html_out)
+
+        # Child sync and Mermaid fit buttons
+        self.assertIn('class="table-action-btn table-sync-btn active"', html_out)
+        self.assertIn('class="copy-btn sync-btn active" onclick="toggleCodeSync(this)"', html_out)
+        self.assertIn("toggleMermaidSync('mermaid-1')", html_out)
+        self.assertIn("toggleMermaidFit('mermaid-1', this)", html_out)
+
+        # Default attributes on <html>
+        self.assertIn('data-default-elements-sync="false"', html_out)
+        self.assertIn('data-default-table-list-style="ol"', html_out)
+        self.assertIn('data-default-code-wrap="false"', html_out)
+        self.assertIn('data-default-mermaid-show-source="true"', html_out)
+        self.assertIn('data-default-mermaid-fit="false"', html_out)
+
+        # Sync JS injected
+        self.assertIn("function toggleAllCodeWrap", html_out)
+        self.assertIn("function setAllTablesView", html_out)
+        self.assertIn("function toggleAllMermaidFit", html_out)
+
+        # Zero DOM text nodes in all silent chrome zones
+        inspector = _SilentZoneTextInspector(include_code_pre=True)
+        inspector.feed(html_out)
+        for zone in ("top-nav-bar", "table-header", "code-header", "mermaid-header"):
+            self.assertEqual(
+                inspector.zone_texts[zone],
+                [],
+                f"La zona '{zone}' no debe tener nodos de texto DOM: {inspector.zone_texts[zone]}",
+            )
+            self.assertEqual(inspector.zone_aria_hidden.get(zone), "true")
+
+    def test_normalize_table_list_style(self):
+        self.assertEqual(md_engine.normalize_table_list_style("ol"), "ol")
+        self.assertEqual(md_engine.normalize_table_list_style("Numerada"), "ol")
+        self.assertEqual(md_engine.normalize_table_list_style("numbered"), "ol")
+        self.assertEqual(md_engine.normalize_table_list_style("viñetas"), "ul")
+        self.assertEqual(md_engine.normalize_table_list_style("invalid"), "ul")
+        self.assertEqual(md_engine.normalize_table_list_style(True), "ul")
+        self.assertEqual(md_engine.normalize_table_list_style(None), "ul")
 
 
 if __name__ == "__main__":

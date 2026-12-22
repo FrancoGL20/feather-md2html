@@ -43,6 +43,10 @@ class ParsedDocument(_DictCompatibleMixin):
     has_mermaid: bool = False
     has_math: bool = False
     has_code: bool = False
+    has_table: bool = False
+    table_count: int = 0
+    code_count: int = 0
+    mermaid_count: int = 0
 
 
 @dataclass

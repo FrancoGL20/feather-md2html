@@ -217,69 +217,184 @@ footer {
 html.light .sun-icon { display: inline-block; }
 html.light .moon-icon { display: none; }
 
-/* Font Size Selector Dropdown */
-.font-size-wrapper {
+/* Unified Document Settings Popover */
+.doc-settings-wrapper {
   position: relative;
   display: inline-flex;
 }
 
-.font-size-menu {
+.doc-settings-menu {
   display: none;
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  min-width: 162px;
+  width: 318px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 74px);
+  overflow-y: auto;
   background-color: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  border-radius: 6px;
-  padding: 5px;
+  border-radius: 8px;
+  padding: 10px 12px;
   box-shadow: var(--shadow-float);
-  z-index: 120;
+  z-index: 130;
   flex-direction: column;
-  gap: 2px;
+  gap: 10px;
 }
 
-.font-size-menu.show {
+.doc-settings-menu.show {
   display: flex;
 }
 
-.font-size-option {
+.doc-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.doc-settings-section:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.doc-settings-section-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  width: 100%;
-  padding: 5px 8px;
-  background: transparent;
-  border: 1px solid transparent;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-faint);
+}
+
+.doc-settings-section-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.doc-settings-badge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+  background-color: var(--card-alt-bg);
+  border: 1px solid var(--border-color);
   border-radius: 4px;
-  color: var(--text-body);
+  padding: 1px 6px;
+}
+
+.doc-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.doc-settings-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.doc-settings-label {
   font-family: var(--font-sans);
   font-size: 12.5px;
   font-weight: 500;
+  color: var(--text-body);
+}
+
+.doc-seg-group {
+  display: flex;
+  align-items: center;
+  background-color: var(--card-alt-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.doc-seg-btn {
+  flex: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 3px 6px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
   cursor: pointer;
-  text-align: left;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease;
 }
 
-.font-size-option:hover {
-  background-color: var(--primary-surface);
-  color: var(--primary-hover);
+.doc-seg-btn:hover {
+  color: var(--text-main);
 }
 
-.font-size-option.active {
+.doc-seg-btn.active {
   background-color: var(--primary-surface);
   border-color: var(--primary);
   color: var(--text-main);
   font-weight: 600;
 }
 
-.font-size-code {
-  display: inline-block;
-  min-width: 22px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+.doc-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-alt-bg);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+
+.doc-toggle-pill:hover {
+  border-color: var(--primary);
+  color: var(--text-main);
+}
+
+.doc-toggle-pill.active {
+  background-color: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--text-main);
   font-weight: 600;
+}
+
+.doc-resync-btn {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
   color: var(--primary);
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.doc-resync-btn:hover {
+  background-color: var(--primary-surface);
+  border-color: var(--primary);
 }
 
 /* Base Container (Catalog / Redirect fallback) */

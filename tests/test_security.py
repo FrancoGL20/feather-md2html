@@ -123,6 +123,34 @@ class TestSecurityDefenses(IsolatedEnvironmentTestCase):
         self.assertNotIn("<script>", compiled)
         self.assertIn("&lt;script&gt;alert(document.cookie);&lt;/script&gt;", compiled)
 
+    def test_xss_payloads_escaped_in_table_cells_and_raw_data_attribute(self):
+        """Ensure XSS payloads in table inline code and data-raw-table stay safely escaped."""
+        import html as html_lib
+        import json
+        import re
+
+        md = (
+            '| Col `<script>alert(1)</script>` | `"><img src=x onerror=alert(2)>` |\n'
+            "| --- | --- |\n"
+            '| `<script>alert(3)</script>` | a" onclick="alert(4) |\n'
+        )
+        compiled = md_engine.compile_markdown_to_body(md)
+        self.assertNotIn("<script>", compiled)
+        self.assertNotIn("<img ", compiled)
+        self.assertIn("&lt;script&gt;alert(3)&lt;/script&gt;", compiled)
+        self.assertIn("&lt;img src=x onerror=alert(2)&gt;", compiled)
+
+        m = re.search(r'data-raw-table="([^"]+)"', compiled)
+        self.assertIsNotNone(m)
+        raw_attr = m.group(1)
+        self.assertNotIn("<script>", raw_attr)
+        self.assertNotIn("<img ", raw_attr)
+        self.assertNotIn('"', raw_attr)
+        self.assertNotIn('onclick="alert(4)"', raw_attr)
+        parsed = json.loads(html_lib.unescape(raw_attr))
+        self.assertEqual(parsed["rows"][0][0], "`<script>alert(3)</script>`")
+        self.assertEqual(parsed["rows"][0][1], 'a" onclick="alert(4)')
+
     def _post_delete(self, payload: dict):
         import json
         url = f"{self.base_url}/api/delete-document"

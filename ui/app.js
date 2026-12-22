@@ -11,6 +11,13 @@ let currentConfig = {
   toc_collapsed: false,
   output_font_size: 'md',
   wide_mode: false,
+  table_default_view: 'table',
+  table_list_show_headers: true,
+  table_list_style: 'ul',
+  elements_sync_default: true,
+  code_wrap_default: true,
+  mermaid_show_source_default: false,
+  mermaid_fit_default: true,
   global_hotkeys_enabled: true,
   hotkey_open_app: DEFAULT_HOTKEY_OPEN_APP,
   hotkey_convert_clipboard: DEFAULT_HOTKEY_CONVERT_CLIPBOARD,
@@ -35,6 +42,31 @@ let loadConfigInFlight = null;
 let shutdownNotified = false;
 const DOUBLE_ESC_WINDOW_MS = 600;
 let lastEscapeCloseAttemptAt = 0;
+let activePrefsTab = 'general';
+
+function switchPrefsTab(tabName) {
+  const validTabs = {
+    general: 'prefsTabGeneral',
+    elements: 'prefsTabElements',
+    storage: 'prefsTabStorage',
+    system: 'prefsTabSystem'
+  };
+  const safeTab = Object.prototype.hasOwnProperty.call(validTabs, tabName) ? tabName : 'general';
+  activePrefsTab = safeTab;
+
+  document.querySelectorAll('.prefs-tab-btn[data-prefs-tab]').forEach(btn => {
+    const isActive = btn.dataset.prefsTab === safeTab;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  });
+
+  Object.keys(validTabs).forEach(key => {
+    const panel = document.getElementById(validTabs[key]);
+    if (panel) {
+      panel.classList.toggle('active', key === safeTab);
+    }
+  });
+}
 
 function showToast(msg) {
   const t = document.getElementById('toast');
@@ -112,6 +144,34 @@ function applyConfigToControls(data) {
   const wideModeToggle = document.getElementById('wideModeToggle');
   if (wideModeToggle) {
     wideModeToggle.checked = !!data.wide_mode;
+  }
+  const tableViewSelect = document.getElementById('tableDefaultViewSelect');
+  if (tableViewSelect && document.activeElement !== tableViewSelect) {
+    tableViewSelect.value = data.table_default_view === 'list' ? 'list' : 'table';
+  }
+  const tableHeadersToggle = document.getElementById('tableListShowHeadersToggle');
+  if (tableHeadersToggle) {
+    tableHeadersToggle.checked = data.table_list_show_headers !== false;
+  }
+  const tableListStyleSelect = document.getElementById('tableListStyleSelect');
+  if (tableListStyleSelect && document.activeElement !== tableListStyleSelect) {
+    tableListStyleSelect.value = data.table_list_style === 'ol' ? 'ol' : 'ul';
+  }
+  const elementsSyncToggle = document.getElementById('elementsSyncDefaultToggle');
+  if (elementsSyncToggle) {
+    elementsSyncToggle.checked = data.elements_sync_default !== false;
+  }
+  const codeWrapToggle = document.getElementById('codeWrapDefaultToggle');
+  if (codeWrapToggle) {
+    codeWrapToggle.checked = data.code_wrap_default !== false;
+  }
+  const mermaidSourceToggle = document.getElementById('mermaidShowSourceDefaultToggle');
+  if (mermaidSourceToggle) {
+    mermaidSourceToggle.checked = !!data.mermaid_show_source_default;
+  }
+  const mermaidFitToggle = document.getElementById('mermaidFitDefaultToggle');
+  if (mermaidFitToggle) {
+    mermaidFitToggle.checked = data.mermaid_fit_default !== false;
   }
   const autoCleanupToggle = document.getElementById('autoCleanupToggle');
   if (autoCleanupToggle) {
@@ -629,6 +689,108 @@ async function toggleWideModeDefault() {
   }
 }
 
+async function saveTableDefaultView() {
+  const sel = document.getElementById('tableDefaultViewSelect');
+  if (!sel) return;
+  const safeVal = sel.value === 'list' ? 'list' : 'table';
+  currentConfig.table_default_view = safeVal;
+  try {
+    const updated = await postConfigPatch({ table_default_view: safeVal });
+    const finalVal = updated.table_default_view === 'list' ? 'list' : 'table';
+    sel.value = finalVal;
+    showToast(finalVal === 'list' ? 'Vista de tablas: Lista' : 'Vista de tablas: Tabla');
+  } catch (err) {
+    console.error('Error guardando vista de tablas:', err);
+    showToast('No se pudo guardar la vista de tablas');
+  }
+}
+
+async function toggleTableListShowHeaders() {
+  const toggle = document.getElementById('tableListShowHeadersToggle');
+  if (!toggle) return;
+  const isChecked = toggle.checked;
+  currentConfig.table_list_show_headers = isChecked;
+  try {
+    await postConfigPatch({ table_list_show_headers: isChecked });
+    showToast(isChecked ? 'Títulos de columna en lista: ACTIVADOS' : 'Títulos de columna en lista: SOLO CONTENIDO');
+  } catch (err) {
+    console.error('Error guardando títulos de columna:', err);
+    showToast('No se pudo guardar la configuración de títulos');
+  }
+}
+
+async function saveTableListStyle() {
+  const sel = document.getElementById('tableListStyleSelect');
+  if (!sel) return;
+  const safeVal = sel.value === 'ol' ? 'ol' : 'ul';
+  currentConfig.table_list_style = safeVal;
+  try {
+    const updated = await postConfigPatch({ table_list_style: safeVal });
+    const finalVal = updated.table_list_style === 'ol' ? 'ol' : 'ul';
+    sel.value = finalVal;
+    showToast(finalVal === 'ol' ? 'Estilo de lista: 1. Numerada' : 'Estilo de lista: • Viñetas');
+  } catch (err) {
+    console.error('Error guardando estilo de lista:', err);
+    showToast('No se pudo guardar el estilo de lista');
+  }
+}
+
+async function toggleElementsSyncDefault() {
+  const toggle = document.getElementById('elementsSyncDefaultToggle');
+  if (!toggle) return;
+  const isChecked = toggle.checked;
+  currentConfig.elements_sync_default = isChecked;
+  try {
+    await postConfigPatch({ elements_sync_default: isChecked });
+    showToast(isChecked ? 'Sincronización de bloques: ACTIVADA' : 'Sincronización de bloques: DESACTIVADA');
+  } catch (err) {
+    console.error('Error guardando sincronización de bloques:', err);
+    showToast('No se pudo guardar la sincronización de bloques');
+  }
+}
+
+async function toggleCodeWrapDefault() {
+  const toggle = document.getElementById('codeWrapDefaultToggle');
+  if (!toggle) return;
+  const isChecked = toggle.checked;
+  currentConfig.code_wrap_default = isChecked;
+  try {
+    await postConfigPatch({ code_wrap_default: isChecked });
+    showToast(isChecked ? 'Ajuste de código por defecto: ACTIVADO' : 'Ajuste de código por defecto: SCROLL');
+  } catch (err) {
+    console.error('Error guardando ajuste de código:', err);
+    showToast('No se pudo guardar el ajuste de código');
+  }
+}
+
+async function toggleMermaidShowSourceDefault() {
+  const toggle = document.getElementById('mermaidShowSourceDefaultToggle');
+  if (!toggle) return;
+  const isChecked = toggle.checked;
+  currentConfig.mermaid_show_source_default = isChecked;
+  try {
+    await postConfigPatch({ mermaid_show_source_default: isChecked });
+    showToast(isChecked ? 'Código fuente Mermaid: VISIBLE' : 'Código fuente Mermaid: OCULTO');
+  } catch (err) {
+    console.error('Error guardando visibilidad de código Mermaid:', err);
+    showToast('No se pudo guardar la opción de código Mermaid');
+  }
+}
+
+async function toggleMermaidFitDefault() {
+  const toggle = document.getElementById('mermaidFitDefaultToggle');
+  if (!toggle) return;
+  const isChecked = toggle.checked;
+  currentConfig.mermaid_fit_default = isChecked;
+  try {
+    await postConfigPatch({ mermaid_fit_default: isChecked });
+    showToast(isChecked ? 'Diagramas Mermaid: AJUSTAR AL ANCHO' : 'Diagramas Mermaid: TAMAÑO REAL');
+  } catch (err) {
+    console.error('Error guardando ajuste de diagramas Mermaid:', err);
+    showToast('No se pudo guardar el ajuste de diagramas Mermaid');
+  }
+}
+
 async function toggleAutoCleanup() {
   const isChecked = document.getElementById('autoCleanupToggle').checked;
   currentConfig.auto_cleanup_enabled = isChecked;
@@ -1129,6 +1291,13 @@ async function performConversion() {
   const tocCollapsedToggle = document.getElementById('tocCollapsedToggle');
   const fontSizeSelect = document.getElementById('outputFontSizeSelect');
   const wideModeToggle = document.getElementById('wideModeToggle');
+  const tableViewSelect = document.getElementById('tableDefaultViewSelect');
+  const tableHeadersToggle = document.getElementById('tableListShowHeadersToggle');
+  const tableListStyleSelect = document.getElementById('tableListStyleSelect');
+  const elementsSyncToggle = document.getElementById('elementsSyncDefaultToggle');
+  const codeWrapToggle = document.getElementById('codeWrapDefaultToggle');
+  const mermaidSourceToggle = document.getElementById('mermaidShowSourceDefaultToggle');
+  const mermaidFitToggle = document.getElementById('mermaidFitDefaultToggle');
   const parsedTocLevel = tocLevelSelect ? parseInt(tocLevelSelect.value, 10) : NaN;
   let payload = {
     custom_title: customTitle,
@@ -1137,7 +1306,14 @@ async function performConversion() {
     toc_max_level: Number.isFinite(parsedTocLevel) ? parsedTocLevel : (currentConfig.toc_max_level ?? 4),
     toc_collapsed: tocCollapsedToggle ? tocCollapsedToggle.checked : !!currentConfig.toc_collapsed,
     output_font_size: fontSizeSelect ? fontSizeSelect.value : (currentConfig.output_font_size || 'md'),
-    wide_mode: wideModeToggle ? wideModeToggle.checked : !!currentConfig.wide_mode
+    wide_mode: wideModeToggle ? wideModeToggle.checked : !!currentConfig.wide_mode,
+    table_default_view: tableViewSelect ? tableViewSelect.value : (currentConfig.table_default_view || 'table'),
+    table_list_show_headers: tableHeadersToggle ? tableHeadersToggle.checked : (currentConfig.table_list_show_headers !== false),
+    table_list_style: tableListStyleSelect ? tableListStyleSelect.value : (currentConfig.table_list_style || 'ul'),
+    elements_sync_default: elementsSyncToggle ? elementsSyncToggle.checked : (currentConfig.elements_sync_default !== false),
+    code_wrap_default: codeWrapToggle ? codeWrapToggle.checked : (currentConfig.code_wrap_default !== false),
+    mermaid_show_source_default: mermaidSourceToggle ? mermaidSourceToggle.checked : !!currentConfig.mermaid_show_source_default,
+    mermaid_fit_default: mermaidFitToggle ? mermaidFitToggle.checked : (currentConfig.mermaid_fit_default !== false)
   };
 
   if (activeTab === 'file') {
