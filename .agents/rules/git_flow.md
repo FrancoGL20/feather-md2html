@@ -76,3 +76,15 @@ Todo agente que interactúe con este repositorio debe clasificar el requerimient
    - **Entrega Inmediata Obligatoria:** En la **misma respuesta** donde se entrega la solución implementada o corregida, proporcionar de forma obligatoria el **Resumen Estandarizado de Cierre de Ticket** (Cambios realizados, Cosas nuevas, Pruebas existentes, Pruebas nuevas, Archivos modificados y Creados) y el bloque completo de **Comandos Estandarizados de Git** (commits semánticos atómicos, merge `--no-ff` a `develop`, push, borrado de rama y verificación de árbol limpio).
    - **Consciencia de Flujo Humano:** El agente debe entregar este bloque estando plenamente consciente de que el usuario primero probará la funcionalidad y la revisará. Si todo está correcto, el usuario ejecutará los comandos; si hay errores o ajustes, no los ejecutará y lo reportará al agente. Queda prohibido esperar a que el usuario pida los comandos para entregarlos.
    - Presentar la **Retrospectiva de Auto-mejora**: si no hay mejoras al contexto mencionarlo explícitamente; si se identificó una mejora, indicar archivo, cambios propuestos y formular una pregunta de confirmación esperando un "SÍ" explícito del usuario antes de aplicar cambios en archivos de contexto.
+
+---
+
+## 3. Versionado Semántico (SemVer) y Bloque Independiente de Release
+
+- **Separación obligatoria:** El cierre de tickets ordinarios en `develop` y la publicación de una release oficial (`release/vX.Y.Z` → `master`) son bloques **siempre independientes**. En un ticket ordinario solo se entrega una sugerencia breve de incremento SemVer (`PATCH` / `MINOR` / `MAJOR`) sin mezclar tags ni merges a `master`.
+- **Criterios SemVer (`MAJOR.MINOR.PATCH`):**
+  - `PATCH` (`X.Y.Z+1`): `fix`, `bugfix/*`, `hotfix/*` sin nuevas funcionalidades.
+  - `MINOR` (`X.Y+1.0`): `feat`, `feature/*` retrocompatibles, mejoras de UI/UX o nuevas opciones.
+  - `MAJOR` (`X+1.0.0`): cambios incompatibles (*breaking changes*) o reescrituras mayores.
+- **Sincronización atómica de versión** (verificada por `test_app_version_synchronized_across_all_distribution_files`): `md2html/__init__.py`, `install_shortcuts.ps1`, `MarkdownToHTML.cs`, `assets/app.manifest`, `CHANGELOG.md` y badge en `README.md`.
+- **Publicación de release:** usar `git push origin master --follow-tags`, sincronizar de vuelta a `develop` con `git merge --no-ff release/vX.Y.Z` y borrar la rama temporal. Ver plantilla completa en [closing_protocol.md](file:///c:/General/MarkdownToHTML_App/.agents/rules/closing_protocol.md) y [GIT_FLOW.md](file:///c:/General/MarkdownToHTML_App/GIT_FLOW.md).

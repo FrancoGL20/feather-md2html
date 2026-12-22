@@ -77,7 +77,7 @@ graph TD
    - **🧪 Pruebas Existentes Ejecutadas:** Total de pruebas previas verificadas con 100% de éxito (0 regresiones).
    - **🔬 Pruebas Nuevas Añadidas:** Detalle exhaustivo de las nuevas pruebas unitarias/integración creadas para el ticket.
    - **📂 Archivos Modificados y Creados:** Lista de archivos con etiquetas `[NEW]`, `[MODIFY]`, `[DELETE]`.
-   - **💻 Comandos Estandarizados de Git:** Bloque de comandos listo para copiar/ejecutar en un solo clic con:
+   - **💻 Comandos Estandarizados de Git (solo Cierre de Ticket):** Bloque de comandos listo para copiar/ejecutar en un solo clic con:
      1. Creación/cambio a rama de feature/bugfix/docs (`git checkout -b <tipo>/<nombre>`).
      2. `git add` y `git commit` semánticos atómicos (`feat:`, `test:`, `docs:`, etc.).
      3. Retorno exclusivo a la rama de integración (`git checkout develop`).
@@ -85,6 +85,7 @@ graph TD
      5. Publicación remota (`git push origin develop`).
      6. Limpieza final de la rama local (`git branch -d <tipo>/<nombre>`).
      7. Verificación de árbol y status (`git status` y `git log -n 5 --graph --oneline`).
+   - **🏷️ Sugerencia SemVer (si aplica):** incluir una sola línea informativa (`🏷️ Sugerencia SemVer (para release aparte): vX.Y.Z → vX.Y'.Z' (PATCH/MINOR/MAJOR)`), **sin mezclar** comandos de release en este bloque.
    
    > [!NOTE]
    > **Flujo de Ejecución del Usuario:** El agente entrega este bloque sabiendo que el usuario primero probará la funcionalidad. Si la prueba es satisfactoria, el usuario copiará y ejecutará el bloque en su consola para cerrar el ticket. Si detecta errores o ajustes pendientes, el usuario no ejecutará el bloque y le solicitará las correcciones al agente. Queda prohibido esperar a que el usuario pida los comandos para entregarlos.
@@ -96,3 +97,45 @@ graph TD
      - **Archivo a modificar:** Mencionar la ruta exacta del archivo a actualizar.
      - **Contenido del cambio:** Explicar detalladamente qué sección y qué texto o directriz técnica se modificará o agregará.
      - **Pregunta de confirmación obligatoria:** Formularlo estrictamente como una pregunta. **PROHIBIDO aplicar el cambio de contexto automáticamente.** Solo si el usuario responde con un **"SÍ" explícito**, el agente procederá a aplicar el cambio en el archivo de contexto/regla.
+
+---
+
+## 4. Política de Versionado Semántico (SemVer) y Separación de Bloque de Release
+
+> [!IMPORTANT]
+> **Separación Estricta Obligatoria:** El bloque de **Cierre de Ticket** (`feature/*` / `bugfix/*` / `docs/*` → `develop`) y el bloque de **Release** (`release/vX.Y.Z` → `master` + tag `vX.Y.Z` + sync `develop`) **SIEMPRE deben entregarse y ejecutarse por separado**. Queda prohibido mezclar comandos de bump de versión, tags o merges a `master` dentro del cierre de un ticket ordinario.
+
+### 4.1. Criterios de Versionado Semántico (`MAJOR.MINOR.PATCH`)
+Al preparar una release desde `develop`, el incremento se decide según los cambios acumulados desde el último tag en `master`:
+
+| Nivel | Ejemplo | Cuándo aplica |
+| :--- | :--- | :--- |
+| **`PATCH`** (`X.Y.Z+1`) | `2.1.0 → 2.1.1` | `fix`, `bugfix/*`, `hotfix/*`, estabilidad, empaquetado o parches de seguridad sin nuevas funciones. |
+| **`MINOR`** (`X.Y+1.0`) | `2.1.0 → 2.2.0` | `feat`, `feature/*`, nuevas funcionalidades retrocompatibles, mejoras de UI/UX o nuevas preferencias de configuración. |
+| **`MAJOR`** (`X+1.0.0`) | `2.1.0 → 3.0.0` | Cambios incompatibles (*breaking changes*), reescritura arquitectónica o cambio de contrato mayor. |
+
+### 4.2. Checklist de Sincronización de Versión (Fuente Única de Verdad)
+Todo bump de versión debe actualizar exactamente estos archivos de forma atómica (validado automáticamente por `test_app_version_synchronized_across_all_distribution_files` en `tests/test_installer_and_distribution.py`):
+1. `md2html/__init__.py` → `__version__ = "X.Y.Z"`
+2. `install_shortcuts.ps1` → `$AppVersion = "X.Y.Z"`
+3. `md2html/adapters/os_win32/launcher/MarkdownToHTML.cs` → `AssemblyVersion("X.Y.Z.0")` y `AssemblyFileVersion("X.Y.Z.0")`
+4. `assets/app.manifest` → `assemblyIdentity version="X.Y.Z.0"`
+5. `CHANGELOG.md` → nueva sección `## [X.Y.Z] - YYYY-MM-DD`
+6. `README.md` → badge de versión (`Version-X.Y.Z`) y conteo real de pruebas
+
+### 4.3. Bloque Independiente de Release (Plantilla Oficial)
+Cuando el usuario solicite explícitamente una release (nunca antes):
+```bash
+git checkout -b release/vX.Y.Z develop
+# (commits atómicos de bump, CHANGELOG, README, reglas y tests en verde)
+git checkout master
+git merge --no-ff release/vX.Y.Z -m "merge: release/vX.Y.Z into master"
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
+git push origin master --follow-tags
+git checkout develop
+git merge --no-ff release/vX.Y.Z -m "merge: sync release/vX.Y.Z into develop"
+git push origin develop
+git branch -d release/vX.Y.Z
+git status
+git log -n 5 --graph --oneline --decorate
+```
