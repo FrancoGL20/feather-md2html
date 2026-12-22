@@ -12,6 +12,15 @@ from typing import Optional, Tuple
 
 RUN_REGISTRY_SUBKEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 DEFAULT_APP_RUN_NAME = "MarkdownToHTML_App"
+LAUNCHER_EXE_NAME = "MarkdownToHTML.exe"
+
+
+def resolve_launcher_executable(app_dir: Path) -> Optional[Path]:
+    """Returns the native launcher executable path if compiled inside app_dir."""
+    candidate = (Path(app_dir) / LAUNCHER_EXE_NAME).resolve()
+    if candidate.is_file():
+        return candidate
+    return None
 
 
 def resolve_pythonw_executable() -> str:
@@ -32,7 +41,15 @@ def resolve_pythonw_executable() -> str:
 
 
 def build_autostart_command(app_dir: Path, python_exe: Optional[str] = None) -> str:
-    """Builds a safely quoted Windows startup command launching app.py in --tray mode."""
+    """
+    Builds a safely quoted Windows startup command in --tray mode.
+    Prefers the native MarkdownToHTML.exe launcher so Task Manager displays the app's
+    branded name, icon, and publisher instead of generic pythonw.exe.
+    """
+    if python_exe is None:
+        launcher = resolve_launcher_executable(app_dir)
+        if launcher is not None:
+            return f'"{launcher}" --tray'
     exe = python_exe or resolve_pythonw_executable()
     script_path = (Path(app_dir) / "app.py").resolve()
     return f'"{exe}" "{script_path}" --tray'

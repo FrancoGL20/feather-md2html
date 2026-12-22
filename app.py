@@ -47,6 +47,7 @@ from md2html.adapters.os_win32 import (
     choose_file_native,
     choose_folder_native,
     close_app_window as _close_hwnd,
+    ensure_aumid_registered,
     find_and_adjust_app_window as _adjust_hwnd,
     find_app_hwnds,
     find_free_port,
@@ -60,6 +61,8 @@ from md2html.adapters.os_win32 import (
     minimize_app_window as _minimize_hwnd,
     open_or_restore_app_window,
     set_autostart_enabled,
+    set_process_aumid,
+    show_native_notification,
     sync_lnk_hotkeys,
 )
 from md2html.adapters.storage import (
@@ -150,9 +153,17 @@ def minimize_app_window() -> bool:
     return _minimize_hwnd(_lifecycle, find_hwnds_fn=find_app_hwnds)
 
 
-def close_app_window() -> bool:
+def close_app_window(
+    include_discovered: bool = False,
+    ensure_closed: bool = False,
+) -> bool:
     """Closes the active application window while preserving the tray and background server."""
-    return _close_hwnd(_lifecycle, find_hwnds_fn=find_app_hwnds)
+    return _close_hwnd(
+        _lifecycle,
+        find_hwnds_fn=find_app_hwnds,
+        include_discovered=include_discovered,
+        ensure_closed=ensure_closed,
+    )
 
 
 def is_app_window_alive() -> Optional[bool]:
@@ -330,12 +341,25 @@ def _persist_recents_only_app(mutated_cfg: Dict[str, Any]) -> None:
     update_config(_apply)
 
 
-def _show_tray_balloon_safe(title: str, message: str) -> None:
-    if _lifecycle.tray_instance:
-        try:
-            _lifecycle.tray_instance.show_balloon(title=title, message=message)
-        except Exception:
-            pass
+def _show_tray_balloon_safe(
+    title: str,
+    message: str,
+    attribution: str = "",
+    launch_url: str = "",
+) -> None:
+    try:
+        show_native_notification(
+            title=title,
+            message=message,
+            attribution=attribution,
+            launch_url=launch_url,
+            fallback_tray=_lifecycle.tray_instance,
+            app_dir=APP_DIR,
+            async_dispatch=True,
+            log_callback=log_debug,
+        )
+    except Exception:
+        pass
 
 
 def convert_clipboard_now(mode: Optional[str] = None) -> Dict[str, Any]:
@@ -367,7 +391,11 @@ def convert_clipboard_now(mode: Optional[str] = None) -> Dict[str, Any]:
     if not md_text or not md_text.strip():
         msg = "El portapapeles está vacío o no contiene texto."
         log_debug(f"convert_clipboard_now (silent): {msg}")
-        _show_tray_balloon_safe("Markdown to HTML", msg)
+        _show_tray_balloon_safe(
+            "Portapapeles vacío",
+            msg,
+            attribution="Markdown to HTML",
+        )
         return {"success": False, "mode": "silent", "error": msg}
 
     try:
@@ -415,8 +443,10 @@ def convert_clipboard_now(mode: Optional[str] = None) -> Dict[str, Any]:
                 log_debug(f"Aviso abriendo navegador tras atajo: {we}")
 
         _show_tray_balloon_safe(
-            "✓ HTML generado",
-            f"{res.get('title', 'Documento')} ({elapsed_ms:.0f} ms)",
+            "HTML generado",
+            res.get("title", "Documento"),
+            attribution=f"{elapsed_ms:.0f} ms · Biblioteca actualizada",
+            launch_url=res.get("file_url", ""),
         )
         res["mode"] = "silent"
         res["elapsed_ms"] = round(elapsed_ms, 1)
@@ -424,13 +454,26 @@ def convert_clipboard_now(mode: Optional[str] = None) -> Dict[str, Any]:
     except Exception as exc:
         err_msg = f"Error convirtiendo portapapeles: {exc}"
         log_debug(f"ERROR en convert_clipboard_now (silent): {exc}\n{traceback.format_exc()}")
-        _show_tray_balloon_safe("Markdown to HTML — Error", str(exc))
+        _show_tray_balloon_safe(
+            "Error al convertir",
+            str(exc),
+            attribution="Markdown to HTML",
+        )
         return {"success": False, "mode": "silent", "error": err_msg}
 
 
 def quit_app_fully() -> None:
-    """Stops hotkeys, system tray controller and schedules an immediate server shutdown."""
-    log_debug("quit_app_fully() invocado: cerrando hotkeys, tray y finalizando servidor...")
+    """Closes the main UI window, stops hotkeys/tray, and schedules an immediate forced shutdown."""
+    log_debug("quit_app_fully() invocado: cerrando ventana UI, hotkeys, tray y servidor...")
+    _lifecycle.force_shutdown = True
+    try:
+        _lifecycle.enqueue_ui_action("close_window")
+    except Exception:
+        pass
+    try:
+        close_app_window(include_discovered=True, ensure_closed=True)
+    except Exception as e:
+        log_debug(f"Aviso cerrando ventana UI en quit_app_fully: {e}")
     if _lifecycle.hotkey_manager:
         try:
             _lifecycle.hotkey_manager.stop()
@@ -495,6 +538,8 @@ def main() -> None:
         f"--- Inicio de main() (tray={cli_args.tray}, convert_clipboard={cli_args.convert_clipboard}) ---"
     )
     _install_diagnostics()
+    set_process_aumid()
+    ensure_aumid_registered(APP_DIR)
 
     wake_endpoint = "/api/convert-clipboard" if cli_args.convert_clipboard else "/api/open-app"
     _lifecycle.app_single_instance_mutex = acquire_single_instance_lock(wake_endpoint=wake_endpoint)

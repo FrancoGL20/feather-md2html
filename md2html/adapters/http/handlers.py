@@ -110,6 +110,7 @@ class AppRequestHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         self.end_headers()
         self.wfile.write(content)
         return True
@@ -191,6 +192,16 @@ def _handle_get_asset(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
 
 
 router.add_prefix_route("GET", "/assets/", _handle_get_asset)
+
+
+@router.get("/favicon.ico")
+def _handle_get_favicon(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
+    assets_dir = req._rt.ASSETS_DIR
+    for name in ("app_icon.ico", "app_icon.png"):
+        if req._serve_static_file(assets_dir / name):
+            return
+    req.send_response(404)
+    req.end_headers()
 
 
 @router.get("/api/config")
@@ -286,6 +297,11 @@ def _handle_post_minimize_window(req: AppRequestHandler, _payload: Dict[str, Any
 @router.post("/api/shutdown")
 def _handle_post_shutdown(req: AppRequestHandler, payload: Dict[str, Any]) -> None:
     rt = req._rt
+    lifecycle = getattr(rt, "_lifecycle", None)
+    if lifecycle is not None and getattr(lifecycle, "force_shutdown", False):
+        log_debug("Petición /api/shutdown ignorada para bandeja: apagado forzado en curso.")
+        req.send_json({"status": "quitting"})
+        return
     reason = payload.get("reason", "")
     force = payload.get("force", False)
     cfg = rt.get_or_create_config()
@@ -314,7 +330,7 @@ def _handle_post_shutdown(req: AppRequestHandler, payload: Dict[str, Any]) -> No
         if should_show_balloon and rt.tray_instance:
             try:
                 rt.tray_instance.show_balloon(
-                    title="Markdown to HTML",
+                    title="En segundo plano",
                     message="La aplicación sigue activa en la bandeja del sistema. Haz clic en el icono para abrirla.",
                 )
             except Exception:
