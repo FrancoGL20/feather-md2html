@@ -46,171 +46,247 @@
         </button>
 
         <div class="prefs-popover" id="preferencesPopover" role="dialog" aria-label="Preferencias">
-          <div class="prefs-popover-title">Preferencias</div>
-          <div class="switches-group">
-            <label class="switch-label" title="Si está activo, al convertir se abre automáticamente en el navegador predeterminado">
-              <span>Abrir automáticamente al convertir</span>
-              <input type="checkbox" id="autoOpenToggle" class="switch-input" onchange="toggleAutoOpen()">
-            </label>
-            <label class="switch-label" title="Acción sobre la ventana de la app inmediatamente después de convertir un documento">
-              <span>Al convertir</span>
-              <select id="onConvertActionSelect" class="select-compact" onchange="saveOnConvertAction()">
-                <option value="none" selected>No cerrar</option>
-                <option value="minimize">Minimizar</option>
-                <option value="close">Cerrar</option>
-              </select>
-            </label>
-            <label class="switch-label" title="Si está activo, el lector en voz alta del navegador leerá el contenido de los bloques de código; si está desactivado, los omitirá">
-              <span>Hacer código legible al leer</span>
-              <input type="checkbox" id="readCodeAloudToggle" class="switch-input" onchange="toggleReadCodeAloud()">
-            </label>
-            <label class="switch-label" title="Nivel máximo de encabezados incluidos en el índice lateral ('En esta página')">
-              <span>Niveles en el índice</span>
-              <select id="tocMaxLevelSelect" class="select-compact" onchange="saveTocMaxLevel()">
-                <option value="3">H1 – H3</option>
-                <option value="4" selected>H1 – H4</option>
-                <option value="5">H1 – H5</option>
-                <option value="6">H1 – H6</option>
-              </select>
-            </label>
-            <label class="switch-label" title="Si está activo, el documento HTML generado inicia con el índice comprimido en líneas a la derecha (se despliega flotante al pasar el cursor)">
-              <span>Iniciar índice comprimido</span>
-              <input type="checkbox" id="tocCollapsedToggle" class="switch-input" onchange="toggleTocCollapsedDefault()">
-            </label>
-            <label class="switch-label" title="Tamaño tipográfico inicial del documento HTML generado (también ajustable en la página)">
-              <span>Tamaño de texto</span>
-              <select id="outputFontSizeSelect" class="select-compact" onchange="saveOutputFontSize()">
-                <option value="xs">XS · Muy chico</option>
-                <option value="sm">S · Chico</option>
-                <option value="md" selected>M · Mediano</option>
-                <option value="lg">L · Grande</option>
-                <option value="xl">XL · Muy grande</option>
-              </select>
-            </label>
-            <label class="switch-label" title="Si está activo, el documento HTML generado inicia ocupando todo el ancho disponible de la pantalla">
-              <span>Ancho completo por defecto</span>
-              <input type="checkbox" id="wideModeToggle" class="switch-input" onchange="toggleWideModeDefault()">
-            </label>
-            <label class="switch-label" title="Vista inicial de las tablas en los nuevos documentos HTML (también se puede cambiar en cada tabla)">
-              <span>Vista de tablas por defecto</span>
-              <select id="tableDefaultViewSelect" class="select-compact" onchange="saveTableDefaultView()">
-                <option value="table" selected>Tabla</option>
-                <option value="list">Lista</option>
-              </select>
-            </label>
-            <label class="switch-label" title="En la vista lista de una tabla, muestra el nombre de cada columna antes del valor (desactívalo para ver solo contenido)">
-              <span>Títulos de columna en lista</span>
-              <input type="checkbox" id="tableListShowHeadersToggle" class="switch-input" onchange="toggleTableListShowHeaders()" checked>
-            </label>
-          </div>
-
-          <div class="prefs-section-divider"></div>
-          <div class="prefs-popover-title prefs-subtitle-row">
-            <span>Almacenamiento</span>
-            <span class="storage-usage-badge" id="libraryUsageBadge" title="Espacio usado por documentos HTML en la carpeta de salida">—</span>
-          </div>
-          <div class="switches-group">
-            <label class="switch-label" title="Al convertir, si la biblioteca supera el límite máximo, elimina los HTML más antiguos hasta bajar el margen configurado">
-              <span>Limpieza automática</span>
-              <input type="checkbox" id="autoCleanupToggle" class="switch-input" onchange="toggleAutoCleanup()">
-            </label>
-            <div class="storage-inputs-grid">
-              <label class="storage-field" title="Tamaño máximo permitido para los documentos HTML en la carpeta (MB)">
-                <span>Límite (MB)</span>
-                <input type="number" id="maxSizeMbInput" class="num-input-compact" min="1" max="102400" step="1" value="100" oninput="updateStorageHint()" onchange="saveRetentionSettings()">
-              </label>
-              <label class="storage-field" title="Al superar el límite, libera los más antiguos hasta quedar esta cantidad de MB por debajo">
-                <span>Margen (MB)</span>
-                <input type="number" id="cleanupMarginMbInput" class="num-input-compact" min="0" max="10240" step="1" value="5" oninput="updateStorageHint()" onchange="saveRetentionSettings()">
-              </label>
+          <div class="prefs-header-bar">
+            <span class="prefs-popover-title-text">Preferencias</span>
+            <div class="prefs-tabs" role="tablist" aria-label="Secciones de preferencias">
+              <button type="button" class="prefs-tab-btn active" id="prefsTabBtnGeneral" data-prefs-tab="general" onclick="switchPrefsTab('general')" role="tab" aria-selected="true" aria-controls="prefsTabGeneral">General</button>
+              <button type="button" class="prefs-tab-btn" id="prefsTabBtnElements" data-prefs-tab="elements" onclick="switchPrefsTab('elements')" role="tab" aria-selected="false" aria-controls="prefsTabElements">Elementos</button>
+              <button type="button" class="prefs-tab-btn" id="prefsTabBtnStorage" data-prefs-tab="storage" onclick="switchPrefsTab('storage')" role="tab" aria-selected="false" aria-controls="prefsTabStorage">Almacen.</button>
+              <button type="button" class="prefs-tab-btn" id="prefsTabBtnSystem" data-prefs-tab="system" onclick="switchPrefsTab('system')" role="tab" aria-selected="false" aria-controls="prefsTabSystem">Sistema</button>
             </div>
-            <div class="storage-hint" id="storageTargetHint">Al pasar de 100 MB, baja a ≤ 95 MB</div>
-            <button type="button" class="btn-cleanup-now" id="cleanupNowBtn" onclick="runManualCleanup()">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-              <span>Limpiar ahora</span>
-            </button>
           </div>
 
-          <div class="prefs-section-divider"></div>
-          <div class="prefs-popover-title prefs-subtitle-row">
-            <span>Atajos y Sistema</span>
-            <span class="storage-usage-badge" id="hotkeysSummaryBadge" title="Estado de atajos globales de Windows">—</span>
-          </div>
-          <div class="switches-group">
-            <label class="switch-label" title="Activa los atajos globales de teclado de Windows mientras la app está abierta o en la bandeja">
-              <span>Atajos globales</span>
-              <input type="checkbox" id="globalHotkeysToggle" class="switch-input" onchange="toggleGlobalHotkeys()">
-            </label>
-
-            <div class="hotkey-field-group">
-              <div class="hotkey-row">
-                <div class="hotkey-label-row">
-                  <span class="hotkey-label">Abrir app</span>
-                  <span class="hotkey-status-badge muted" id="hotkeyOpenAppStatus">—</span>
-                </div>
-                <div class="hotkey-recorder-wrap">
-                  <button
-                    type="button"
-                    class="hotkey-recorder-btn"
-                    id="hotkeyOpenAppBtn"
-                    onclick="startHotkeyRecording('hotkey_open_app')"
-                    title="Haz clic y presiona la nueva combinación (Esc cancela, Backspace limpia)"
-                  >Ctrl+Alt+M</button>
-                  <button
-                    type="button"
-                    class="hotkey-clear-btn"
-                    onclick="clearHotkey('hotkey_open_app')"
-                    title="Quitar atajo"
-                    aria-label="Quitar atajo para abrir app"
-                  >×</button>
-                </div>
-              </div>
-
-              <div class="hotkey-row">
-                <div class="hotkey-label-row">
-                  <span class="hotkey-label">Convertir portapapeles</span>
-                  <span class="hotkey-status-badge muted" id="hotkeyConvertClipboardStatus">—</span>
-                </div>
-                <div class="hotkey-recorder-wrap">
-                  <button
-                    type="button"
-                    class="hotkey-recorder-btn"
-                    id="hotkeyConvertClipboardBtn"
-                    onclick="startHotkeyRecording('hotkey_convert_clipboard')"
-                    title="Haz clic y presiona la nueva combinación (Esc cancela, Backspace limpia)"
-                  >Ctrl+Alt+Shift+M</button>
-                  <button
-                    type="button"
-                    class="hotkey-clear-btn"
-                    onclick="clearHotkey('hotkey_convert_clipboard')"
-                    title="Quitar atajo"
-                    aria-label="Quitar atajo para convertir portapapeles"
-                  >×</button>
-                </div>
+          <div class="prefs-tab-panel active" id="prefsTabGeneral" role="tabpanel" aria-labelledby="prefsTabBtnGeneral">
+            <div class="prefs-card">
+              <div class="prefs-card-title">Ventana y conversión</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Si está activo, al convertir se abre automáticamente en el navegador predeterminado">
+                  <span>Abrir automáticamente al convertir</span>
+                  <input type="checkbox" id="autoOpenToggle" class="switch-input" onchange="toggleAutoOpen()">
+                </label>
+                <label class="switch-label" title="Acción sobre la ventana de la app inmediatamente después de convertir un documento">
+                  <span>Al convertir</span>
+                  <select id="onConvertActionSelect" class="select-compact" onchange="saveOnConvertAction()">
+                    <option value="none" selected>No cerrar</option>
+                    <option value="minimize">Minimizar</option>
+                    <option value="close">Cerrar</option>
+                  </select>
+                </label>
               </div>
             </div>
 
-            <label class="switch-label" title="Comportamiento al presionar el atajo global de conversión desde el portapapeles">
-              <span>Al convertir con atajo</span>
-              <select id="hotkeyConvertModeSelect" class="select-compact" onchange="saveHotkeyConvertMode()">
-                <option value="silent" selected>Silencioso</option>
-                <option value="window">Abrir app</option>
-              </select>
-            </label>
+            <div class="prefs-card">
+              <div class="prefs-card-title">Lectura del HTML</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Tamaño tipográfico inicial del documento HTML generado (también ajustable en la página)">
+                  <span>Tamaño de texto</span>
+                  <select id="outputFontSizeSelect" class="select-compact" onchange="saveOutputFontSize()">
+                    <option value="xs">XS · Muy chico</option>
+                    <option value="sm">S · Chico</option>
+                    <option value="md" selected>M · Mediano</option>
+                    <option value="lg">L · Grande</option>
+                    <option value="xl">XL · Muy grande</option>
+                  </select>
+                </label>
+                <label class="switch-label" title="Si está activo, el documento HTML generado inicia ocupando todo el ancho disponible de la pantalla">
+                  <span>Ancho completo por defecto</span>
+                  <input type="checkbox" id="wideModeToggle" class="switch-input" onchange="toggleWideModeDefault()">
+                </label>
+                <label class="switch-label" title="Nivel máximo de encabezados incluidos en el índice lateral ('En esta página')">
+                  <span>Niveles en el índice</span>
+                  <select id="tocMaxLevelSelect" class="select-compact" onchange="saveTocMaxLevel()">
+                    <option value="3">H1 – H3</option>
+                    <option value="4" selected>H1 – H4</option>
+                    <option value="5">H1 – H5</option>
+                    <option value="6">H1 – H6</option>
+                  </select>
+                </label>
+                <label class="switch-label" title="Si está activo, el documento HTML generado inicia con el índice comprimido en líneas a la derecha (se despliega flotante al pasar el cursor)">
+                  <span>Iniciar índice comprimido</span>
+                  <input type="checkbox" id="tocCollapsedToggle" class="switch-input" onchange="toggleTocCollapsedDefault()">
+                </label>
+              </div>
+            </div>
+          </div>
 
-            <label class="switch-label" title="Arranca el motor ligero en la bandeja del sistema al iniciar sesión en Windows (--tray), sin abrir la ventana">
-              <span>Iniciar con Windows (en bandeja)</span>
-              <input type="checkbox" id="startWithWindowsToggle" class="switch-input" onchange="toggleStartWithWindows()">
-            </label>
+          <div class="prefs-tab-panel" id="prefsTabElements" role="tabpanel" aria-labelledby="prefsTabBtnElements">
+            <div class="prefs-card prefs-card-accent">
+              <div class="prefs-card-title">Sincronización</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Si está activo, cada tabla, bloque de código y diagrama inicia sincronizado con el menú Configuración del documento">
+                  <span>Sincronizar bloques del mismo tipo</span>
+                  <input type="checkbox" id="elementsSyncDefaultToggle" class="switch-input" onchange="toggleElementsSyncDefault()" checked>
+                </label>
+              </div>
+              <div class="prefs-hint">Al cambiar un bloque sincronizado se actualizan los demás del mismo tipo.</div>
+            </div>
 
-            <label class="switch-label" title="Sincroniza el atajo de 'Abrir app' en los accesos directos .lnk para poder abrirla incluso si está 100% cerrada (Explorer puede añadir ~1s de retardo)">
-              <span>Atajo si está cerrada (.lnk)</span>
-              <input type="checkbox" id="shortcutLnkHotkeyToggle" class="switch-input" onchange="toggleShortcutLnkHotkey()">
-            </label>
+            <div class="prefs-card">
+              <div class="prefs-card-title">Tablas</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Vista inicial de las tablas en los nuevos documentos HTML (también se puede cambiar en cada tabla)">
+                  <span>Vista por defecto</span>
+                  <select id="tableDefaultViewSelect" class="select-compact" onchange="saveTableDefaultView()">
+                    <option value="table" selected>Tabla</option>
+                    <option value="list">Lista</option>
+                  </select>
+                </label>
+                <label class="switch-label" title="Estilo de marcador inicial al ver una tabla como lista">
+                  <span>Estilo de lista</span>
+                  <select id="tableListStyleSelect" class="select-compact" onchange="saveTableListStyle()">
+                    <option value="ul" selected>• Viñetas</option>
+                    <option value="ol">1. Numerada</option>
+                  </select>
+                </label>
+                <label class="switch-label" title="En la vista lista de una tabla, muestra el nombre de cada columna antes del valor (desactívalo para ver solo contenido)">
+                  <span>Títulos de columna</span>
+                  <input type="checkbox" id="tableListShowHeadersToggle" class="switch-input" onchange="toggleTableListShowHeaders()" checked>
+                </label>
+              </div>
+            </div>
 
-            <button type="button" class="btn-reset-hotkeys" id="resetHotkeysBtn" onclick="resetHotkeysToDefault()">
-              Restablecer atajos
-            </button>
+            <div class="prefs-card">
+              <div class="prefs-card-title">Bloques de código</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Si está activo, los bloques de código inician con ajuste automático de línea">
+                  <span>Ajuste de línea (Wrap)</span>
+                  <input type="checkbox" id="codeWrapDefaultToggle" class="switch-input" onchange="toggleCodeWrapDefault()" checked>
+                </label>
+                <label class="switch-label" title="Si está activo, el lector en voz alta del navegador leerá el contenido de los bloques de código; si está desactivado, los omitirá">
+                  <span>Hacer código legible al leer</span>
+                  <input type="checkbox" id="readCodeAloudToggle" class="switch-input" onchange="toggleReadCodeAloud()">
+                </label>
+              </div>
+            </div>
+
+            <div class="prefs-card">
+              <div class="prefs-card-title">Diagramas Mermaid</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Si está activo, los diagramas Mermaid inician mostrando su código fuente debajo">
+                  <span>Mostrar código fuente</span>
+                  <input type="checkbox" id="mermaidShowSourceDefaultToggle" class="switch-input" onchange="toggleMermaidShowSourceDefault()">
+                </label>
+                <label class="switch-label" title="Si está activo, los diagramas Mermaid se ajustan automáticamente al ancho del documento">
+                  <span>Ajustar al ancho</span>
+                  <input type="checkbox" id="mermaidFitDefaultToggle" class="switch-input" onchange="toggleMermaidFitDefault()" checked>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="prefs-tab-panel" id="prefsTabStorage" role="tabpanel" aria-labelledby="prefsTabBtnStorage">
+            <div class="prefs-card">
+              <div class="prefs-card-title">
+                <span>Biblioteca</span>
+                <span class="storage-usage-badge" id="libraryUsageBadge" title="Espacio usado por documentos HTML en la carpeta de salida">—</span>
+              </div>
+              <div class="switches-group">
+                <label class="switch-label" title="Al convertir, si la biblioteca supera el límite máximo, elimina los HTML más antiguos hasta bajar el margen configurado">
+                  <span>Limpieza automática</span>
+                  <input type="checkbox" id="autoCleanupToggle" class="switch-input" onchange="toggleAutoCleanup()">
+                </label>
+                <div class="storage-inputs-grid">
+                  <label class="storage-field" title="Tamaño máximo permitido para los documentos HTML en la carpeta (MB)">
+                    <span>Límite (MB)</span>
+                    <input type="number" id="maxSizeMbInput" class="num-input-compact" min="1" max="102400" step="1" value="100" oninput="updateStorageHint()" onchange="saveRetentionSettings()">
+                  </label>
+                  <label class="storage-field" title="Al superar el límite, libera los más antiguos hasta quedar esta cantidad de MB por debajo">
+                    <span>Margen (MB)</span>
+                    <input type="number" id="cleanupMarginMbInput" class="num-input-compact" min="0" max="10240" step="1" value="5" oninput="updateStorageHint()" onchange="saveRetentionSettings()">
+                  </label>
+                </div>
+                <div class="storage-hint" id="storageTargetHint">Al pasar de 100 MB, baja a ≤ 95 MB</div>
+                <button type="button" class="btn-cleanup-now" id="cleanupNowBtn" onclick="runManualCleanup()">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                  <span>Limpiar ahora</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="prefs-tab-panel" id="prefsTabSystem" role="tabpanel" aria-labelledby="prefsTabBtnSystem">
+            <div class="prefs-card">
+              <div class="prefs-card-title">
+                <span>Atajos globales</span>
+                <span class="storage-usage-badge" id="hotkeysSummaryBadge" title="Estado de atajos globales de Windows">—</span>
+              </div>
+              <div class="switches-group">
+                <label class="switch-label" title="Activa los atajos globales de teclado de Windows mientras la app está abierta o en la bandeja">
+                  <span>Atajos globales</span>
+                  <input type="checkbox" id="globalHotkeysToggle" class="switch-input" onchange="toggleGlobalHotkeys()">
+                </label>
+
+                <div class="hotkey-field-group">
+                  <div class="hotkey-row">
+                    <div class="hotkey-label-row">
+                      <span class="hotkey-label">Abrir app</span>
+                      <span class="hotkey-status-badge muted" id="hotkeyOpenAppStatus">—</span>
+                    </div>
+                    <div class="hotkey-recorder-wrap">
+                      <button
+                        type="button"
+                        class="hotkey-recorder-btn"
+                        id="hotkeyOpenAppBtn"
+                        onclick="startHotkeyRecording('hotkey_open_app')"
+                        title="Haz clic y presiona la nueva combinación (Esc cancela, Backspace limpia)"
+                      >Ctrl+Alt+M</button>
+                      <button
+                        type="button"
+                        class="hotkey-clear-btn"
+                        onclick="clearHotkey('hotkey_open_app')"
+                        title="Quitar atajo"
+                        aria-label="Quitar atajo para abrir app"
+                      >×</button>
+                    </div>
+                  </div>
+
+                  <div class="hotkey-row">
+                    <div class="hotkey-label-row">
+                      <span class="hotkey-label">Convertir portapapeles</span>
+                      <span class="hotkey-status-badge muted" id="hotkeyConvertClipboardStatus">—</span>
+                    </div>
+                    <div class="hotkey-recorder-wrap">
+                      <button
+                        type="button"
+                        class="hotkey-recorder-btn"
+                        id="hotkeyConvertClipboardBtn"
+                        onclick="startHotkeyRecording('hotkey_convert_clipboard')"
+                        title="Haz clic y presiona la nueva combinación (Esc cancela, Backspace limpia)"
+                      >Ctrl+Alt+Shift+M</button>
+                      <button
+                        type="button"
+                        class="hotkey-clear-btn"
+                        onclick="clearHotkey('hotkey_convert_clipboard')"
+                        title="Quitar atajo"
+                        aria-label="Quitar atajo para convertir portapapeles"
+                      >×</button>
+                    </div>
+                  </div>
+                </div>
+
+                <label class="switch-label" title="Comportamiento al presionar el atajo global de conversión desde el portapapeles">
+                  <span>Al convertir con atajo</span>
+                  <select id="hotkeyConvertModeSelect" class="select-compact" onchange="saveHotkeyConvertMode()">
+                    <option value="silent" selected>Silencioso</option>
+                    <option value="window">Abrir app</option>
+                  </select>
+                </label>
+
+                <label class="switch-label" title="Arranca el motor ligero en la bandeja del sistema al iniciar sesión en Windows (--tray), sin abrir la ventana">
+                  <span>Iniciar con Windows (en bandeja)</span>
+                  <input type="checkbox" id="startWithWindowsToggle" class="switch-input" onchange="toggleStartWithWindows()">
+                </label>
+
+                <label class="switch-label" title="Sincroniza el atajo de 'Abrir app' en los accesos directos .lnk para poder abrirla incluso si está 100% cerrada (Explorer puede añadir ~1s de retardo)">
+                  <span>Atajo si está cerrada (.lnk)</span>
+                  <input type="checkbox" id="shortcutLnkHotkeyToggle" class="switch-input" onchange="toggleShortcutLnkHotkey()">
+                </label>
+
+                <button type="button" class="btn-reset-hotkeys" id="resetHotkeysBtn" onclick="resetHotkeysToDefault()">
+                  Restablecer atajos
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

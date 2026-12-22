@@ -33,11 +33,17 @@ from md2html.core.services.catalog_service import (
     generate_index_html,
 )
 from md2html.core.services.conversion_service import (
+    DEFAULT_CODE_WRAP,
+    DEFAULT_ELEMENTS_SYNC,
     DEFAULT_FONT_SIZE,
+    DEFAULT_MERMAID_FIT,
+    DEFAULT_MERMAID_SHOW_SOURCE,
     DEFAULT_TABLE_LIST_SHOW_HEADERS,
+    DEFAULT_TABLE_LIST_STYLE,
     DEFAULT_TABLE_VIEW,
     convert_and_update_library,
     normalize_font_size,
+    normalize_table_list_style,
     normalize_table_view,
 )
 from md2html.core.services.retention_service import (
@@ -453,6 +459,16 @@ def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None
             config["table_default_view"] = normalize_table_view(payload["table_default_view"])
         if "table_list_show_headers" in payload:
             config["table_list_show_headers"] = bool(payload["table_list_show_headers"])
+        if "table_list_style" in payload:
+            config["table_list_style"] = normalize_table_list_style(payload["table_list_style"])
+        if "elements_sync_default" in payload:
+            config["elements_sync_default"] = bool(payload["elements_sync_default"])
+        if "code_wrap_default" in payload:
+            config["code_wrap_default"] = bool(payload["code_wrap_default"])
+        if "mermaid_show_source_default" in payload:
+            config["mermaid_show_source_default"] = bool(payload["mermaid_show_source_default"])
+        if "mermaid_fit_default" in payload:
+            config["mermaid_fit_default"] = bool(payload["mermaid_fit_default"])
         if "system_tray_enabled" in payload:
             config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
         if "close_to_tray" in payload:
@@ -585,6 +601,27 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             config.get("table_list_show_headers", DEFAULT_TABLE_LIST_SHOW_HEADERS),
         )
     )
+    table_list_style = normalize_table_list_style(
+        payload.get("table_list_style", config.get("table_list_style", DEFAULT_TABLE_LIST_STYLE))
+    )
+    elements_sync_default = bool(
+        payload.get(
+            "elements_sync_default",
+            config.get("elements_sync_default", DEFAULT_ELEMENTS_SYNC),
+        )
+    )
+    code_wrap_default = bool(
+        payload.get("code_wrap_default", config.get("code_wrap_default", DEFAULT_CODE_WRAP))
+    )
+    mermaid_show_source_default = bool(
+        payload.get(
+            "mermaid_show_source_default",
+            config.get("mermaid_show_source_default", DEFAULT_MERMAID_SHOW_SOURCE),
+        )
+    )
+    mermaid_fit_default = bool(
+        payload.get("mermaid_fit_default", config.get("mermaid_fit_default", DEFAULT_MERMAID_FIT))
+    )
 
     md_content = ""
     input_file = payload.get("file_path")
@@ -622,6 +659,11 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             wide_mode=wide_mode,
             table_default_view=table_default_view,
             table_list_show_headers=table_list_show_headers,
+            table_list_style=table_list_style,
+            elements_sync_default=elements_sync_default,
+            code_wrap_default=code_wrap_default,
+            mermaid_show_source_default=mermaid_show_source_default,
+            mermaid_fit_default=mermaid_fit_default,
         )
         rt.add_recent_conversion(res)
 

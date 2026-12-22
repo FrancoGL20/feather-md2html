@@ -28,10 +28,16 @@ from md2html.core.compiler.markdown_parser import (
     normalize_toc_max_level,
 )
 from md2html.core.services.conversion_service import (
+    DEFAULT_CODE_WRAP,
+    DEFAULT_ELEMENTS_SYNC,
     DEFAULT_FONT_SIZE,
+    DEFAULT_MERMAID_FIT,
+    DEFAULT_MERMAID_SHOW_SOURCE,
     DEFAULT_TABLE_LIST_SHOW_HEADERS,
+    DEFAULT_TABLE_LIST_STYLE,
     DEFAULT_TABLE_VIEW,
     normalize_font_size,
+    normalize_table_list_style,
     normalize_table_view,
 )
 from md2html.core.services.retention_service import (
@@ -227,6 +233,11 @@ class JsonConfigRepository:
                 "wide_mode": False,
                 "table_default_view": DEFAULT_TABLE_VIEW,
                 "table_list_show_headers": DEFAULT_TABLE_LIST_SHOW_HEADERS,
+                "table_list_style": DEFAULT_TABLE_LIST_STYLE,
+                "elements_sync_default": DEFAULT_ELEMENTS_SYNC,
+                "code_wrap_default": DEFAULT_CODE_WRAP,
+                "mermaid_show_source_default": DEFAULT_MERMAID_SHOW_SOURCE,
+                "mermaid_fit_default": DEFAULT_MERMAID_FIT,
                 "system_tray_enabled": True,
                 "close_to_tray": True,
                 "first_tray_notification_shown": False,
@@ -330,6 +341,21 @@ class JsonConfigRepository:
             )
             config["table_list_show_headers"] = bool(
                 config.get("table_list_show_headers", DEFAULT_TABLE_LIST_SHOW_HEADERS)
+            )
+            config["table_list_style"] = normalize_table_list_style(
+                config.get("table_list_style", DEFAULT_TABLE_LIST_STYLE)
+            )
+            config["elements_sync_default"] = bool(
+                config.get("elements_sync_default", DEFAULT_ELEMENTS_SYNC)
+            )
+            config["code_wrap_default"] = bool(
+                config.get("code_wrap_default", DEFAULT_CODE_WRAP)
+            )
+            config["mermaid_show_source_default"] = bool(
+                config.get("mermaid_show_source_default", DEFAULT_MERMAID_SHOW_SOURCE)
+            )
+            config["mermaid_fit_default"] = bool(
+                config.get("mermaid_fit_default", DEFAULT_MERMAID_FIT)
             )
             config["global_hotkeys_enabled"] = bool(config.get("global_hotkeys_enabled", True))
             config["hotkey_open_app"] = normalize_hotkey(
