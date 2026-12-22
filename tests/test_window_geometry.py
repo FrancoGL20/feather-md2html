@@ -108,6 +108,7 @@ class TestWindowGeometry(unittest.TestCase):
         self.assertTrue(_is_app_window_title("Markdown to HTML"))
         self.assertFalse(_is_app_window_title("app.py - Markdown to HTML - Visual Studio Code"))
         self.assertFalse(_is_app_window_title("Markdown to HTML - Sublime Text"))
+        self.assertFalse(_is_app_window_title("Markdown to HTML - Antigravity"))
 
     def test_close_app_window_posts_wm_close(self):
         from md2html.core.services.lifecycle_service import AppLifecycleState
@@ -122,6 +123,51 @@ class TestWindowGeometry(unittest.TestCase):
             self.assertTrue(result)
             mock_is_window.assert_called_with(10101)
             mock_post.assert_called_once_with(10101, 0x0010, 0, 0)
+
+    def test_close_app_window_stale_handle_falls_back_to_discovered(self):
+        from md2html.core.services.lifecycle_service import AppLifecycleState
+        from md2html.adapters.os_win32.window_manager import close_app_window
+
+        state = AppLifecycleState()
+        state.tracked_app_hwnds = {11111}  # stale dead handle
+
+        with patch("ctypes.windll.user32.IsWindow", side_effect=lambda h: 1 if h == 22222 else 0), \
+             patch("ctypes.windll.user32.PostMessageW", return_value=1) as mock_post:
+            result = close_app_window(state, find_hwnds_fn=lambda: [22222])
+            self.assertTrue(result)
+            mock_post.assert_called_once_with(22222, 0x0010, 0, 0)
+
+    def test_close_app_window_include_discovered_and_ensure_closed_fallback(self):
+        from md2html.core.services.lifecycle_service import AppLifecycleState
+        from md2html.adapters.os_win32.window_manager import close_app_window
+
+        state = AppLifecycleState()
+        state.tracked_app_hwnds = {1001}
+
+        # Simulate 1001 closing immediately on WM_CLOSE, while 2002 stays alive (triggers SC_CLOSE)
+        with patch("ctypes.windll.user32.IsWindow", return_value=1), \
+             patch("ctypes.windll.user32.PostMessageW", return_value=1) as mock_post, \
+             patch("md2html.adapters.os_win32.window_manager.time.sleep"):
+            result = close_app_window(
+                state,
+                find_hwnds_fn=lambda: [1001, 2002],
+                include_discovered=True,
+                ensure_closed=True,
+            )
+            self.assertTrue(result)
+            self.assertEqual(state.tracked_app_hwnds, set())
+            sent = [c[0] for c in mock_post.call_args_list]
+            self.assertIn((1001, 0x0010, 0, 0), sent)
+            self.assertIn((2002, 0x0010, 0, 0), sent)
+            # SC_CLOSE fallback (WM_SYSCOMMAND=0x0112, SC_CLOSE=0xF060)
+            self.assertIn((1001, 0x0112, 0xF060, 0), sent)
+            self.assertIn((2002, 0x0112, 0xF060, 0), sent)
+
+    def test_apply_native_window_identity_safe_when_missing_or_zero(self):
+        from md2html.adapters.os_win32.window_manager import _apply_native_window_identity
+
+        self.assertFalse(_apply_native_window_identity(0))
+        self.assertFalse(_apply_native_window_identity(12345, app_dir=Path("C:/nonexistent_md2html_dir")))
 
     def test_close_app_window_no_hwnds_returns_false(self):
         from md2html.core.services.lifecycle_service import AppLifecycleState

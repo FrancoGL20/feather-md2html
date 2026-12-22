@@ -33,6 +33,8 @@ let pendingConfigSaves = 0;
 let configSaveQueue = Promise.resolve();
 let loadConfigInFlight = null;
 let shutdownNotified = false;
+const DOUBLE_ESC_WINDOW_MS = 600;
+let lastEscapeCloseAttemptAt = 0;
 
 function showToast(msg) {
   const t = document.getElementById('toast');
@@ -751,6 +753,7 @@ function togglePreferencesPopover(event) {
 }
 
 function closePreferencesPopover() {
+  lastEscapeCloseAttemptAt = 0;
   const pop = document.getElementById('preferencesPopover');
   const btn = document.getElementById('settingsBtn');
   if (recordingHotkeyField) {
@@ -779,6 +782,7 @@ function toggleShortcutsModal(event) {
 }
 
 function closeShortcutsModal() {
+  lastEscapeCloseAttemptAt = 0;
   const modal = document.getElementById('shortcutsModal');
   const btn = document.getElementById('shortcutsHelpBtn');
   if (!modal || !modal.classList.contains('open')) return;
@@ -989,6 +993,7 @@ async function resetHotkeysToDefault() {
 }
 
 function dismissResultCard() {
+  lastEscapeCloseAttemptAt = 0;
   const card = document.getElementById('resultCard');
   if (card) card.style.display = 'none';
 }
@@ -1341,20 +1346,38 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const modal = document.getElementById('shortcutsModal');
     if (modal && modal.classList.contains('open')) {
+      lastEscapeCloseAttemptAt = 0;
       closeShortcutsModal();
       return;
     }
     const pop = document.getElementById('preferencesPopover');
     if (pop && pop.classList.contains('open')) {
+      lastEscapeCloseAttemptAt = 0;
       closePreferencesPopover();
       return;
     }
     const card = document.getElementById('resultCard');
     if (card && card.style.display !== 'none' && card.style.display !== '') {
+      lastEscapeCloseAttemptAt = 0;
       dismissResultCard();
+      return;
+    }
+    if (e.repeat) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastEscapeCloseAttemptAt <= DOUBLE_ESC_WINDOW_MS) {
+      lastEscapeCloseAttemptAt = 0;
+      e.preventDefault();
+      closeAppWindow();
+    } else {
+      lastEscapeCloseAttemptAt = now;
+      showToast('Presiona Esc de nuevo para cerrar la ventana');
     }
     return;
   }
+
+  lastEscapeCloseAttemptAt = 0;
 
   if (e.key === 'F1' || (hasCtrl && !e.altKey && !e.shiftKey && e.key === '/')) {
     e.preventDefault();
@@ -1522,6 +1545,12 @@ function handlePendingUiAction(action) {
   if (actionId > 0) lastHandledActionId = actionId;
   if (action.action === 'paste_and_convert') {
     pasteAndConvert();
+    return;
+  }
+  if (action.action === 'close_window') {
+    try {
+      window.close();
+    } catch (e) {}
   }
 }
 
