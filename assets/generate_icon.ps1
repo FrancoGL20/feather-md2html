@@ -1,160 +1,317 @@
-Add-Type -AssemblyName System.Drawing
+# Generates Markdown to HTML Dual Sheet (.md -> HTML) vector icon assets:
+# - assets/app_icon.png (256x256, transparent background)
+# - assets/app_icon.ico (true multi-resolution ICO: 16, 24, 32, 48, 64, 256 px)
+# Uses native Windows WPF (PresentationCore / WindowsBase) with zero external dependencies.
 
-$size = 256
-$bmp = New-Object System.Drawing.Bitmap $size, $size
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-$g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-$g.Clear([System.Drawing.Color]::Transparent)
+$ErrorActionPreference = "Stop"
 
-# Background Squircle (Apple icon shape)
-$rect = New-Object System.Drawing.Rectangle 12, 12, 232, 232
-$path = New-Object System.Drawing.Drawing2D.GraphicsPath
-$radius = 52
-$d = $radius * 2
+Add-Type -AssemblyName PresentationCore, WindowsBase
 
-$path.AddArc($rect.X, $rect.Y, $d, $d, 180, 90)
-$path.AddArc($rect.Right - $d, $rect.Y, $d, $d, 270, 90)
-$path.AddArc($rect.Right - $d, $rect.Bottom - $d, $d, $d, 0, 90)
-$path.AddArc($rect.X, $rect.Bottom - $d, $d, $d, 90, 90)
-$path.CloseFigure()
+function New-Color([byte]$a, [byte]$r, [byte]$g, [byte]$b) {
+    return [System.Windows.Media.Color]::FromArgb($a, $r, $g, $b)
+}
 
-# Background gradient: Deep Obsidian Mate (#111114 to #070708)
-$brushBg = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-    (New-Object System.Drawing.Point 0, 0),
-    (New-Object System.Drawing.Point 0, 256),
-    [System.Drawing.Color]::FromArgb(255, 17, 17, 20),
-    [System.Drawing.Color]::FromArgb(255, 7, 7, 8)
-)
-$g.FillPath($brushBg, $path)
+function New-SolidBrush([byte]$a, [byte]$r, [byte]$g, [byte]$b) {
+    $brush = New-Object System.Windows.Media.SolidColorBrush (New-Color $a $r $g $b)
+    $brush.Freeze()
+    return $brush
+}
 
-# Subtle warm light-catching border
-$penBorder = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(80, 248, 250, 252), 2)
-$g.DrawPath($penBorder, $path)
+function New-LinearBrush($p1x, $p1y, $p2x, $p2y, $c1, $c2) {
+    $brush = New-Object System.Windows.Media.LinearGradientBrush(
+        $c1,
+        $c2,
+        (New-Object System.Windows.Point $p1x, $p1y),
+        (New-Object System.Windows.Point $p2x, $p2y)
+    )
+    $brush.Freeze()
+    return $brush
+}
 
-# Subtle volcanic amber outer glow / inner border
-$penInner = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(50, 249, 115, 22), 3)
-$g.DrawPath($penInner, $path)
+function New-Pen($brush, [double]$thickness, [bool]$roundCaps = $false) {
+    $pen = New-Object System.Windows.Media.Pen($brush, $thickness)
+    if ($roundCaps) {
+        $pen.StartLineCap = [System.Windows.Media.PenLineCap]::Round
+        $pen.EndLineCap = [System.Windows.Media.PenLineCap]::Round
+        $pen.LineJoin = [System.Windows.Media.PenLineJoin]::Round
+    }
+    $pen.Freeze()
+    return $pen
+}
 
-# Draw Document Shape (Folded page)
-$docPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-$dx = 66
-$dy = 46
-$dw = 124
-$dh = 164
-$fold = 36
+function New-RoundRect([double]$x, [double]$y, [double]$w, [double]$h, [double]$rx, [double]$ry) {
+    $rect = New-Object System.Windows.Rect $x, $y, $w, $h
+    $geom = New-Object System.Windows.Media.RectangleGeometry $rect, $rx, $ry
+    $geom.Freeze()
+    return $geom
+}
 
-# Points for folded page:
-$docPath.AddLine($dx + 12, $dy, $dx + $dw - $fold, $dy)
-$docPath.AddLine($dx + $dw, $dy + $fold, $dx + $dw, $dy + $dh - 12)
-# Bottom right curve
-$docPath.AddArc($dx + $dw - 24, $dy + $dh - 24, 24, 24, 0, 90)
-$docPath.AddLine($dx + $dw - 12, $dy + $dh, $dx + 12, $dy + $dh)
-# Bottom left curve
-$docPath.AddArc($dx, $dy + $dh - 24, 24, 24, 90, 90)
-$docPath.AddLine($dx, $dy + $dh - 12, $dx, $dy + 12)
-# Top left curve
-$docPath.AddArc($dx, $dy, 24, 24, 180, 90)
-$docPath.CloseFigure()
+function Render-IconBitmap([int]$size) {
+    $visual = New-Object System.Windows.Media.DrawingVisual
+    $dc = $visual.RenderOpen()
 
-# Fill document with basalt obsidian glass / gradient
-$brushDoc = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-    (New-Object System.Drawing.Point $dx, $dy),
-    (New-Object System.Drawing.Point ($dx + $dw), ($dy + $dh)),
-    [System.Drawing.Color]::FromArgb(255, 23, 24, 28),
-    [System.Drawing.Color]::FromArgb(255, 14, 14, 17)
-)
-$g.FillPath($brushDoc, $docPath)
-$penDoc = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(65, 255, 255, 255), 1.5)
-$g.DrawPath($penDoc, $docPath)
+    try {
+        $scale = $size / 256.0
+        $scaleXf = New-Object System.Windows.Media.ScaleTransform $scale, $scale
+        $scaleXf.Freeze()
+        $dc.PushTransform($scaleXf)
 
-# Fold corner triangle
-$foldPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-$foldPath.AddLine($dx + $dw - $fold, $dy, $dx + $dw - $fold, $dy + $fold - 6)
-$foldPath.AddArc($dx + $dw - $fold, $dy + $fold - 12, 12, 12, 180, 90)
-$foldPath.AddLine($dx + $dw - $fold + 6, $dy + $fold, $dx + $dw, $dy + $fold)
-$foldPath.AddLine($dx + $dw - $fold, $dy, $dx + $dw, $dy + $fold)
-$foldPath.CloseFigure()
-$brushFold = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 32, 33, 39))
-$g.FillPath($brushFold, $foldPath)
+        # ---- Back sheet: raw .md source (rotated -7 deg around 100, 125) ----
+        $rotXf = New-Object System.Windows.Media.RotateTransform -7, 100, 125
+        $rotXf.Freeze()
+        $dc.PushTransform($rotXf)
 
-# Document text lines (symbolic)
-$penLine = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(190, 248, 250, 252), 4)
-$penLine.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-$penLine.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+        $backBrush = New-LinearBrush 0 0 0 1 (New-Color 255 0x1b 0x20 0x2b) (New-Color 255 0x10 0x13 0x1a)
+        $backPen = New-Pen (New-SolidBrush 255 0x45 0x4f 0x66) 2.5
+        $dc.DrawRoundedRectangle($backBrush, $backPen, (New-Object System.Windows.Rect 24, 24, 136, 176), 18, 18)
 
-# Line 1 (Short title)
-$g.DrawLine($penLine, ($dx + 22), ($dy + 40), ($dx + 68), ($dy + 40))
-# Line 2 (Heading underline - Volcanic Amber)
-$penAccent = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 249, 115, 22), 4)
-$penAccent.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-$penAccent.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-$g.DrawLine($penAccent, ($dx + 22), ($dy + 56), ($dx + $dw - 24), ($dy + 56))
+        # Markdown '#' glyph (crisp centered slanted bars)
+        $hashPen = New-Pen (New-SolidBrush 255 0x8a 0xa3 0xd4) 5.5 $true
+        $dc.DrawLine($hashPen, (New-Object System.Windows.Point 56, 46), (New-Object System.Windows.Point 50, 76))
+        $dc.DrawLine($hashPen, (New-Object System.Windows.Point 70, 46), (New-Object System.Windows.Point 64, 76))
+        $dc.DrawLine($hashPen, (New-Object System.Windows.Point 45, 56), (New-Object System.Windows.Point 77, 56))
+        $dc.DrawLine($hashPen, (New-Object System.Windows.Point 43, 67), (New-Object System.Windows.Point 75, 67))
 
-# Line 3, 4, 5 (Basalt slate lines)
-$penSub = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(130, 148, 163, 184), 3.5)
-$penSub.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-$penSub.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-$g.DrawLine($penSub, ($dx + 22), ($dy + 76), ($dx + $dw - 24), ($dy + 76))
-$g.DrawLine($penSub, ($dx + 22), ($dy + 94), ($dx + $dw - 36), ($dy + 94))
-$g.DrawLine($penSub, ($dx + 22), ($dy + 112), ($dx + 75), ($dy + 112))
+        # Raw Markdown text bars
+        $dc.DrawRoundedRectangle((New-SolidBrush 255 0x5c 0x67 0x80), $null, (New-Object System.Windows.Rect 46, 94, 68, 6), 3, 3)
+        $dc.DrawRoundedRectangle((New-SolidBrush 255 0x47 0x50 0x66), $null, (New-Object System.Windows.Rect 46, 110, 52, 6), 3, 3)
+        $dc.DrawRoundedRectangle((New-SolidBrush 255 0x47 0x50 0x66), $null, (New-Object System.Windows.Rect 46, 126, 60, 6), 3, 3)
 
-# Electric lightning bolt / HTML badge in bottom-right (Volcanic Amber Sunset gradient)
-$boltPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-$bx = $dx + 52
-$by = $dy + 96
-$boltPath.AddLine($bx + 26, $by, $bx + 8, $by + 34)
-$boltPath.AddLine($bx + 8, $by + 34, $bx + 20, $by + 34)
-$boltPath.AddLine($bx + 14, $by + 60, $bx + 38, $by + 22)
-$boltPath.AddLine($bx + 38, $by + 22, $bx + 24, $by + 22)
-$boltPath.CloseFigure()
+        $dc.Pop() # pop rotation
 
-$brushBoltGlow = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(90, 249, 115, 22))
-$g.FillEllipse($brushBoltGlow, ($bx - 5), ($by + 5), 52, 52)
+        # ---- Smooth multi-layer drop shadow beneath front sheet (stays within canvas) ----
+        for ($i = 10; $i -ge 1; $i--) {
+            $pad = $i * 0.9
+            $sx = 84 - ($i * 0.9) - ($pad * 0.4)
+            $sy = 48 + ($i * 0.9) - ($pad * 0.35)
+            $sw = 150 + ($pad * 0.8)
+            $sh = 186 + ($pad * 0.7)
+            $sr = 20 + ($pad * 0.6)
+            $alpha = [byte](11 - $i + 5)
+            $dc.DrawRoundedRectangle(
+                (New-SolidBrush $alpha 0x04 0x05 0x08),
+                $null,
+                (New-Object System.Windows.Rect $sx, $sy, $sw, $sh),
+                $sr,
+                $sr
+            )
+        }
 
-$brushBolt = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-    (New-Object System.Drawing.Point $bx, $by),
-    (New-Object System.Drawing.Point ($bx + 40), ($by + 60)),
-    [System.Drawing.Color]::FromArgb(255, 251, 146, 60),
-    [System.Drawing.Color]::FromArgb(255, 212, 87, 6)
-)
-$g.FillPath($brushBolt, $boltPath)
+        # ---- Front sheet: compiled HTML page (clipped to rounded rect) ----
+        $frontClip = New-RoundRect 84 48 150 186 20 20
+        $dc.PushClip($frontClip)
+
+        $frontBrush = New-LinearBrush 0 0 0.2 1 (New-Color 255 0x25 0x2b 0x38) (New-Color 255 0x15 0x19 0x22)
+        $dc.DrawRoundedRectangle($frontBrush, $null, (New-Object System.Windows.Rect 84, 48, 150, 186), 20, 20)
+
+        # Browser header bar
+        $dc.DrawRectangle((New-SolidBrush 255 0x2f 0x37 0x47), $null, (New-Object System.Windows.Rect 84, 48, 150, 36))
+        $dc.DrawLine(
+            (New-Pen (New-SolidBrush 255 0x43 0x4e 0x66) 1.5),
+            (New-Object System.Windows.Point 84, 84),
+            (New-Object System.Windows.Point 234, 84)
+        )
+
+        # Status dots
+        $dc.DrawEllipse((New-SolidBrush 255 0xc9 0x68 0x68), $null, (New-Object System.Windows.Point 102, 66), 3.5, 3.5)
+        $dc.DrawEllipse((New-SolidBrush 255 0xc7 0x9c 0x54), $null, (New-Object System.Windows.Point 114, 66), 3.5, 3.5)
+        $dc.DrawEllipse((New-SolidBrush 255 0x5b 0xa8 0x7b), $null, (New-Object System.Windows.Point 126, 66), 3.5, 3.5)
+
+        # URL / title capsule
+        $dc.DrawRoundedRectangle((New-SolidBrush 255 0x19 0x1e 0x28), $null, (New-Object System.Windows.Rect 140, 61, 78, 10), 5, 5)
+
+        # Compiled steel-blue hero card
+        $heroBrush = New-LinearBrush 0 0 1 1 (New-Color 255 0x91 0xa9 0xd8) (New-Color 255 0x52 0x6b 0x9e)
+        $dc.DrawRoundedRectangle($heroBrush, $null, (New-Object System.Windows.Rect 100, 98, 118, 48), 10, 10)
+        $dc.DrawRoundedRectangle((New-SolidBrush 255 0xf2 0xf5 0xfb), $null, (New-Object System.Windows.Rect 114, 112, 64, 7), 3.5, 3.5)
+        $dc.DrawRoundedRectangle((New-SolidBrush 179 0xdc 0xe6 0xf8), $null, (New-Object System.Windows.Rect 114, 126, 88, 5), 2.5, 2.5)
+
+        # Rendered editorial text lines
+        $dc.DrawRoundedRectangle((New-SolidBrush 255 0xc5 0xcd 0xdb), $null, (New-Object System.Windows.Rect 100, 159, 118, 7), 3.5, 3.5)
+        $dc.DrawRoundedRectangle((New-SolidBrush 255 0x74 0x80 0x96), $null, (New-Object System.Windows.Rect 100, 174, 84, 7), 3.5, 3.5)
+
+        # Bottom HTML code strip
+        $dc.DrawRoundedRectangle(
+            (New-SolidBrush 255 0x0f 0x12 0x19),
+            (New-Pen (New-SolidBrush 255 0x38 0x42 0x57) 1.5),
+            (New-Object System.Windows.Rect 100, 192, 118, 28),
+            8,
+            8
+        )
+
+        # Crisp vector '</>' glyph inside bottom strip
+        $tagPen = New-Pen (New-SolidBrush 255 0x8c 0xa2 0xd0) 3.2 $true
+        $slashPen = New-Pen (New-SolidBrush 255 0xee 0xf2 0xf8) 3.2 $true
+
+        $leftChevron = New-Object System.Windows.Media.StreamGeometry
+        $lc = $leftChevron.Open()
+        $lc.BeginFigure((New-Object System.Windows.Point 149, 200), $false, $false)
+        $lc.LineTo((New-Object System.Windows.Point 141, 206), $true, $false)
+        $lc.LineTo((New-Object System.Windows.Point 149, 212), $true, $false)
+        $lc.Close()
+        $leftChevron.Freeze()
+        $dc.DrawGeometry($null, $tagPen, $leftChevron)
+
+        $dc.DrawLine(
+            $slashPen,
+            (New-Object System.Windows.Point 163, 198),
+            (New-Object System.Windows.Point 155, 214)
+        )
+
+        $rightChevron = New-Object System.Windows.Media.StreamGeometry
+        $rc = $rightChevron.Open()
+        $rc.BeginFigure((New-Object System.Windows.Point 169, 200), $false, $false)
+        $rc.LineTo((New-Object System.Windows.Point 177, 206), $true, $false)
+        $rc.LineTo((New-Object System.Windows.Point 169, 212), $true, $false)
+        $rc.Close()
+        $rightChevron.Freeze()
+        $dc.DrawGeometry($null, $tagPen, $rightChevron)
+
+        $dc.Pop() # pop clip
+
+        # Front sheet outer crisp border
+        $frontBorderPen = New-Pen (New-SolidBrush 255 0x5f 0x6d 0x88) 2.8
+        $dc.DrawRoundedRectangle($null, $frontBorderPen, (New-Object System.Windows.Rect 84, 48, 150, 186), 20, 20)
+
+        $dc.Pop() # pop scale
+    }
+    finally {
+        $dc.Close()
+    }
+
+    $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap $size, $size, 96, 96, ([System.Windows.Media.PixelFormats]::Pbgra32)
+    $rtb.Render($visual)
+    $rtb.Freeze()
+    return $rtb
+}
+
+function Convert-BitmapToPngBytes($bitmap) {
+    $encoder = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+    $encoder.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
+    $ms = New-Object System.IO.MemoryStream
+    try {
+        $encoder.Save($ms)
+        return $ms.ToArray()
+    }
+    finally {
+        $ms.Dispose()
+    }
+}
+
+function Convert-BitmapToIcoDibBytes($bitmap, [int]$size) {
+    # Convert from premultiplied Pbgra32 to straight Bgra32 to avoid dark edge halos
+    $conv = New-Object System.Windows.Media.Imaging.FormatConvertedBitmap
+    $conv.BeginInit()
+    $conv.Source = $bitmap
+    $conv.DestinationFormat = [System.Windows.Media.PixelFormats]::Bgra32
+    $conv.EndInit()
+    $conv.Freeze()
+
+    $stride = $size * 4
+    $pixels = New-Object byte[] ($stride * $size)
+    $conv.CopyPixels($pixels, $stride, 0)
+
+    $andStride = [int]([Math]::Floor(($size + 31) / 32) * 4)
+    $andMask = New-Object byte[] ($andStride * $size)
+
+    $ms = New-Object System.IO.MemoryStream
+    $bw = New-Object System.IO.BinaryWriter $ms
+    try {
+        # BITMAPINFOHEADER (40 bytes)
+        $bw.Write([uint32]40)            # biSize
+        $bw.Write([int32]$size)          # biWidth
+        $bw.Write([int32]($size * 2))    # biHeight (XOR + AND)
+        $bw.Write([uint16]1)             # biPlanes
+        $bw.Write([uint16]32)            # biBitCount
+        $bw.Write([uint32]0)             # biCompression (BI_RGB)
+        $bw.Write([uint32]($pixels.Length + $andMask.Length)) # biSizeImage
+        $bw.Write([int32]0)              # biXPelsPerMeter
+        $bw.Write([int32]0)              # biYPelsPerMeter
+        $bw.Write([uint32]0)             # biClrUsed
+        $bw.Write([uint32]0)             # biClrImportant
+
+        # Bottom-up XOR pixel rows + AND mask (1 = transparent where alpha == 0)
+        for ($y = $size - 1; $y -ge 0; $y--) {
+            $rowOffset = $y * $stride
+            $bw.Write($pixels, $rowOffset, $stride)
+
+            $andRowOffset = ($size - 1 - $y) * $andStride
+            for ($x = 0; $x -lt $size; $x++) {
+                $alpha = $pixels[$rowOffset + ($x * 4) + 3]
+                if ($alpha -eq 0) {
+                    $byteIdx = $andRowOffset + [int]([Math]::Floor($x / 8))
+                    $bitMask = [byte](0x80 -shr ($x % 8))
+                    $andMask[$byteIdx] = [byte]($andMask[$byteIdx] -bor $bitMask)
+                }
+            }
+        }
+
+        $bw.Write($andMask)
+        $bw.Flush()
+        return $ms.ToArray()
+    }
+    finally {
+        $bw.Dispose()
+        $ms.Dispose()
+    }
+}
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $pngPath = Join-Path $scriptDir "app_icon.png"
 $icoPath = Join-Path $scriptDir "app_icon.ico"
 
-# Save high-res PNG
-$bmp.Save($pngPath, [System.Drawing.Imaging.ImageFormat]::Png)
+$sizes = @(16, 24, 32, 48, 64, 256)
+$entries = @()
 
-# Convert PNG to Windows ICO format (256x256 embedded PNG)
-$pngBytes = [System.IO.File]::ReadAllBytes($pngPath)
-$ms = New-Object System.IO.MemoryStream
-$bw = New-Object System.IO.BinaryWriter $ms
+foreach ($s in $sizes) {
+    $bmp = Render-IconBitmap $s
+    if ($s -eq 256) {
+        $data = Convert-BitmapToPngBytes $bmp
+        [System.IO.File]::WriteAllBytes($pngPath, $data)
+    }
+    else {
+        $data = Convert-BitmapToIcoDibBytes $bmp $s
+    }
+    $entries += [PSCustomObject]@{
+        Size = $s
+        Data = $data
+    }
+}
 
-# ICONHEADER (6 bytes)
-$bw.Write([uint16]0) # Reserved
-$bw.Write([uint16]1) # Type 1 (ICO)
-$bw.Write([uint16]1) # Number of images (1)
+# Build multi-resolution Windows .ico container
+$icoMs = New-Object System.IO.MemoryStream
+$icoBw = New-Object System.IO.BinaryWriter $icoMs
+try {
+    # ICONDIR header (6 bytes)
+    $icoBw.Write([uint16]0)                 # idReserved
+    $icoBw.Write([uint16]1)                 # idType (1 = icon)
+    $icoBw.Write([uint16]$entries.Count)    # idCount
 
-# ICONDIRENTRY (16 bytes)
-$bw.Write([byte]0)   # Width (0 = 256px)
-$bw.Write([byte]0)   # Height (0 = 256px)
-$bw.Write([byte]0)   # Colors
-$bw.Write([byte]0)   # Reserved
-$bw.Write([uint16]1) # Planes
-$bw.Write([uint16]32)# BitCount
-$bw.Write([uint32]$pngBytes.Length) # Image size
-$bw.Write([uint32]22)# Offset (6 + 16 = 22)
+    $offset = 6 + (16 * $entries.Count)
+    foreach ($entry in $entries) {
+        $dimByte = if ($entry.Size -ge 256) { [byte]0 } else { [byte]$entry.Size }
+        $icoBw.Write($dimByte)              # bWidth
+        $icoBw.Write($dimByte)              # bHeight
+        $icoBw.Write([byte]0)               # bColorCount
+        $icoBw.Write([byte]0)               # bReserved
+        $icoBw.Write([uint16]1)             # wPlanes
+        $icoBw.Write([uint16]32)            # wBitCount
+        $icoBw.Write([uint32]$entry.Data.Length) # dwBytesInRes
+        $icoBw.Write([uint32]$offset)       # dwImageOffset
+        $offset += $entry.Data.Length
+    }
 
-# Write PNG bytes
-$bw.Write($pngBytes)
-$bw.Flush()
+    $icoBw.Flush()
+    foreach ($entry in $entries) {
+        [byte[]]$buf = $entry.Data
+        $icoMs.Write($buf, 0, $buf.Length)
+    }
+    $icoMs.Flush()
+    [System.IO.File]::WriteAllBytes($icoPath, $icoMs.ToArray())
+}
+finally {
+    $icoBw.Dispose()
+    $icoMs.Dispose()
+}
 
-[System.IO.File]::WriteAllBytes($icoPath, $ms.ToArray())
-$g.Dispose()
-$bmp.Dispose()
-$ms.Dispose()
-
-Write-Output "Iconos generados exitosamente: $pngPath y $icoPath"
+Write-Output "Iconos generados exitosamente: $pngPath y $icoPath (frames: $($sizes -join ', '))"
