@@ -8,3 +8,4 @@ tmp/
 config.json
 config.json.bak
 .config.json.*.tmp
+MarkdownToHTML.exe
