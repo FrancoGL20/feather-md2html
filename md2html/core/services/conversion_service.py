@@ -26,7 +26,7 @@ from md2html.templates.icons import (
     ICON_CHEVRON_DOWN,
     ICON_CODE,
     ICON_FOLDER,
-    ICON_FONT_SIZE,
+    ICON_SETTINGS,
     ICON_TOC,
     ICON_WIDE_MODE,
 )
@@ -211,17 +211,25 @@ def convert_and_update_library(
         f' id="{escape_attr(parsed["title_id"])}"' if parsed.get("title_id") else ""
     )
 
-    code_read_toggle = ""
+    code_settings_section = ""
     if parsed.get("has_code"):
         active_cls = " active" if read_code_aloud else ""
         code_read_label = "Código: Legible" if read_code_aloud else "Código: Omitido"
-        code_read_toggle = (
-            f'<button class="theme-toggle-btn code-read-btn{active_cls}" id="code-read-btn" '
+        code_settings_section = (
+            f'<div class="doc-settings-section" id="doc-settings-code">\n'
+            f'  <div class="doc-settings-section-header">\n'
+            f'    <span class="ui-text" data-ui-text="Código"></span>\n'
+            f'  </div>\n'
+            f'  <div class="doc-settings-row">\n'
+            f'    <span class="doc-settings-label ui-text" data-ui-text="Lector en voz alta"></span>\n'
+            f'    <button type="button" class="doc-toggle-pill code-read-btn{active_cls}" id="code-read-btn" '
             f'onclick="toggleCodeReadAloud()" '
             f'title="Alternar si el lector en voz alta lee o salta los bloques de código">\n'
-            f"          {ICON_CODE}\n"
-            f'          <span class="ui-text" data-ui-text="{code_read_label}"></span>\n'
-            f"        </button>"
+            f"      {ICON_CODE}\n"
+            f'      <span class="ui-text" data-ui-text="{code_read_label}"></span>\n'
+            f"    </button>\n"
+            f"  </div>\n"
+            f"</div>"
         )
 
     safe_font_size = normalize_font_size(output_font_size)
@@ -275,11 +283,13 @@ def convert_and_update_library(
         footer_date=escape_attr(now_str),
         icon_folder=ICON_FOLDER,
         icon_bolt=ICON_BOLT,
-        icon_font_size=ICON_FONT_SIZE,
+        icon_settings=ICON_SETTINGS,
         icon_chevron_down=ICON_CHEVRON_DOWN,
         icon_wide_mode=ICON_WIDE_MODE,
         toc_toggle=toc_toggle,
-        code_read_toggle=code_read_toggle,
+        table_settings_section="",
+        code_settings_section=code_settings_section,
+        mermaid_settings_section="",
         table_scripts=table_injection,
         mermaid_scripts=mermaid_injection,
         math_scripts=math_injection,

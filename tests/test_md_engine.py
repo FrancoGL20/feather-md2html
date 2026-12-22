@@ -1800,7 +1800,7 @@ class TestReadAloudSilence(IsolatedEnvironmentTestCase):
         self.assertTrue(len(inspector.zone_texts["code-pre"]) > 0)
         self.assertIn("suma", " ".join(inspector.zone_texts["code-pre"]))
         self.assertIsNone(inspector.zone_aria_hidden.get("code-pre"))
-        self.assertIn('class="theme-toggle-btn code-read-btn active"', html_out)
+        self.assertIn('class="doc-toggle-pill code-read-btn active"', html_out)
         self.assertIn('data-ui-text="Código: Legible"', html_out)
 
     def test_document_without_code_omits_code_read_toggle_button(self):
@@ -1999,7 +1999,10 @@ class TestTocHierarchyAndCollapse(IsolatedEnvironmentTestCase):
         self.assertIn('data-default-font-size="lg"', html_out)
         self.assertIn('data-default-wide="true"', html_out)
         self.assertIn('id="wide-mode-btn"', html_out)
-        self.assertIn('id="font-size-btn"', html_out)
+        self.assertIn('id="doc-settings-btn"', html_out)
+        self.assertIn('id="doc-settings-menu"', html_out)
+        self.assertIn('id="font-size-control"', html_out)
+        self.assertNotIn('id="doc-settings-code"', html_out)
         self.assertIn('data-ui-text="Texto: L"', html_out)
         self.assertIn('data-ui-text="Ancho"', html_out)
         self.assertLess(Path(res["file_path"]).stat().st_size, 50000)

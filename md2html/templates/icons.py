@@ -167,6 +167,37 @@ ICON_TAG = (
     '<line x1="7" y1="7" x2="7.01" y2="7"></line></svg>'
 )
 
+ICON_SETTINGS = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<circle cx="12" cy="12" r="3"></circle>'
+    '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 '
+    '1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83'
+    'l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9'
+    'a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9'
+    'a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06'
+    'a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09'
+    'a1.65 1.65 0 0 0-1.51 1z"></path></svg>'
+)
+
+ICON_SYNC = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="17 1 21 5 17 9"></polyline>'
+    '<path d="M3 11V9a4 4 0 0 1 4-4h14"></path>'
+    '<polyline points="7 23 3 19 7 15"></polyline>'
+    '<path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>'
+)
+
+ICON_FIT_WIDTH = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="15 3 21 3 21 9"></polyline>'
+    '<polyline points="9 21 3 21 3 15"></polyline>'
+    '<line x1="21" y1="3" x2="14" y2="10"></line>'
+    '<line x1="3" y1="21" x2="10" y2="14"></line></svg>'
+)
+
 ALERT_ICONS: Dict[str, str] = {
     "note": (
         '<svg viewBox="0 0 16 16" fill="currentColor">'
