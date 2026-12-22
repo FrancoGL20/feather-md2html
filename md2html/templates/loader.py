@@ -73,6 +73,11 @@ def get_mermaid_client_js() -> str:
     return "\n" + _read_template_file("scripts/mermaid_client.js")
 
 
+def get_code_client_js() -> str:
+    """Returns client-side JS controller for global/child sync on fenced code blocks."""
+    return "\n" + _read_template_file("scripts/code_client.js")
+
+
 def get_table_client_js() -> str:
     """Returns client-side JS controller for interactive table blocks."""
     return "\n" + _read_template_file("scripts/table_client.js")

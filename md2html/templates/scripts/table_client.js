@@ -1,8 +1,17 @@
 const _tableStates = {};
 const _tableCopyTimers = {};
+let _tableGlobalState = null;
 
 function _getTableStorageKey(tableId) {
   const base = 'apple-md-table-state:' + tableId;
+  if (typeof getDocStorageKey === 'function') {
+    return getDocStorageKey(base);
+  }
+  return base + ':' + (window.location.pathname || 'doc');
+}
+
+function _getGlobalTableStorageKey() {
+  const base = 'apple-md-global-tables';
   if (typeof getDocStorageKey === 'function') {
     return getDocStorageKey(base);
   }
@@ -14,33 +23,91 @@ function getDefaultTableState() {
   return {
     view: ds.defaultTableView === 'list' ? 'list' : 'table',
     showHeaders: ds.defaultTableListHeaders !== 'false',
-    listStyle: 'ul'
+    listStyle: ds.defaultTableListStyle === 'ol' ? 'ol' : 'ul',
+    synced: ds.defaultElementsSync !== 'false'
   };
+}
+
+function loadGlobalTableState() {
+  const defaults = getDefaultTableState();
+  const base = {
+    view: defaults.view,
+    showHeaders: defaults.showHeaders,
+    listStyle: defaults.listStyle
+  };
+  try {
+    const raw = localStorage.getItem(_getGlobalTableStorageKey());
+    if (!raw) return base;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return base;
+    return {
+      view: saved.view === 'list' || saved.view === 'table' ? saved.view : base.view,
+      showHeaders: typeof saved.showHeaders === 'boolean' ? saved.showHeaders : base.showHeaders,
+      listStyle: saved.listStyle === 'ol' || saved.listStyle === 'ul' ? saved.listStyle : base.listStyle
+    };
+  } catch (e) {
+    return base;
+  }
+}
+
+function saveGlobalTableState(globalState) {
+  try {
+    localStorage.setItem(_getGlobalTableStorageKey(), JSON.stringify({
+      view: globalState.view === 'list' ? 'list' : 'table',
+      showHeaders: globalState.showHeaders !== false,
+      listStyle: globalState.listStyle === 'ol' ? 'ol' : 'ul'
+    }));
+  } catch (e) {}
+}
+
+function _getGlobalTableState() {
+  if (!_tableGlobalState) {
+    _tableGlobalState = loadGlobalTableState();
+  }
+  return _tableGlobalState;
 }
 
 function loadTableState(tableId) {
   const defaults = getDefaultTableState();
+  const globalState = _getGlobalTableState();
+  const fallback = {
+    view: globalState.view,
+    showHeaders: globalState.showHeaders,
+    listStyle: globalState.listStyle,
+    synced: defaults.synced
+  };
   try {
     const raw = localStorage.getItem(_getTableStorageKey(tableId));
-    if (!raw) return defaults;
+    if (!raw) return fallback;
     const saved = JSON.parse(raw);
-    if (!saved || typeof saved !== 'object') return defaults;
+    if (!saved || typeof saved !== 'object') return fallback;
+    const synced = typeof saved.synced === 'boolean' ? saved.synced : fallback.synced;
+    if (synced) {
+      return {
+        view: globalState.view,
+        showHeaders: globalState.showHeaders,
+        listStyle: globalState.listStyle,
+        synced: true
+      };
+    }
     return {
-      view: saved.view === 'list' || saved.view === 'table' ? saved.view : defaults.view,
-      showHeaders: typeof saved.showHeaders === 'boolean' ? saved.showHeaders : defaults.showHeaders,
-      listStyle: saved.listStyle === 'ol' || saved.listStyle === 'ul' ? saved.listStyle : defaults.listStyle
+      view: saved.view === 'list' || saved.view === 'table' ? saved.view : fallback.view,
+      showHeaders: typeof saved.showHeaders === 'boolean' ? saved.showHeaders : fallback.showHeaders,
+      listStyle: saved.listStyle === 'ol' || saved.listStyle === 'ul' ? saved.listStyle : fallback.listStyle,
+      synced: false
     };
   } catch (e) {
-    return defaults;
+    return fallback;
   }
 }
 
 function saveTableState(tableId, state) {
   try {
     localStorage.setItem(_getTableStorageKey(tableId), JSON.stringify({
-      view: state.view,
-      showHeaders: !!state.showHeaders,
-      listStyle: state.listStyle === 'ol' ? 'ol' : 'ul'
+      view: state.view === 'list' ? 'list' : 'table',
+      showHeaders: state.showHeaders !== false,
+      listStyle: state.listStyle === 'ol' ? 'ol' : 'ul',
+      synced: state.synced !== false
     }));
   } catch (e) {}
 }
@@ -241,7 +308,8 @@ function applyTableState(tableId, state, persist) {
   const safeState = {
     view: state.view === 'list' ? 'list' : 'table',
     showHeaders: state.showHeaders !== false,
-    listStyle: state.listStyle === 'ol' ? 'ol' : 'ul'
+    listStyle: state.listStyle === 'ol' ? 'ol' : 'ul',
+    synced: state.synced !== false
   };
   _tableStates[tableId] = safeState;
 
@@ -297,36 +365,188 @@ function applyTableState(tableId, state, persist) {
     _setButtonUiText(styleBtn, isOrdered ? '1. Numerada' : '• Viñetas');
   }
 
+  const syncBtn = block.querySelector('.table-sync-btn');
+  if (syncBtn) {
+    syncBtn.classList.toggle('active', safeState.synced);
+    syncBtn.setAttribute('aria-pressed', safeState.synced ? 'true' : 'false');
+    syncBtn.title = safeState.synced
+      ? 'Sincronizado con el documento (clic para independizar)'
+      : 'Independiente (clic para sincronizar con el documento)';
+    _setButtonUiText(syncBtn, safeState.synced ? 'Sync' : 'Local');
+  }
+
   if (persist) {
     saveTableState(tableId, safeState);
   }
 }
 
-function setTableView(tableId, view) {
+function _getAllTableIds() {
+  return Array.from(document.querySelectorAll('.table-block')).map((block, idx) => (
+    block.dataset.tableId || block.id || ('table-' + (idx + 1))
+  ));
+}
+
+function updateGlobalTableControlsUi() {
+  const g = _getGlobalTableState();
+  const ids = _getAllTableIds();
+  const syncedCount = ids.filter(id => _getTableState(id).synced !== false).length;
+
+  const statusEl = document.getElementById('global-table-sync-status');
+  if (statusEl) {
+    statusEl.dataset.uiText = syncedCount + '/' + ids.length + ' sync';
+  }
+  const resyncBtn = document.getElementById('global-table-resync-btn');
+  if (resyncBtn) {
+    resyncBtn.hidden = syncedCount === ids.length;
+  }
+
+  const vt = document.getElementById('global-table-view-table');
+  const vl = document.getElementById('global-table-view-list');
+  if (vt) {
+    vt.classList.toggle('active', g.view === 'table');
+    vt.setAttribute('aria-pressed', g.view === 'table' ? 'true' : 'false');
+  }
+  if (vl) {
+    vl.classList.toggle('active', g.view === 'list');
+    vl.setAttribute('aria-pressed', g.view === 'list' ? 'true' : 'false');
+  }
+
+  const hb = document.getElementById('global-table-headers-btn');
+  if (hb) {
+    hb.classList.toggle('active', g.showHeaders !== false);
+    hb.setAttribute('aria-pressed', g.showHeaders !== false ? 'true' : 'false');
+    _setButtonUiText(hb, g.showHeaders !== false ? 'Con títulos' : 'Solo contenido');
+  }
+
+  const su = document.getElementById('global-table-style-ul');
+  const so = document.getElementById('global-table-style-ol');
+  if (su) {
+    su.classList.toggle('active', g.listStyle !== 'ol');
+    su.setAttribute('aria-pressed', g.listStyle !== 'ol' ? 'true' : 'false');
+  }
+  if (so) {
+    so.classList.toggle('active', g.listStyle === 'ol');
+    so.setAttribute('aria-pressed', g.listStyle === 'ol' ? 'true' : 'false');
+  }
+}
+
+function _applyParentTablePatch(patch) {
+  const g = _getGlobalTableState();
+  _tableGlobalState = {
+    view: patch.view != null ? (patch.view === 'list' ? 'list' : 'table') : g.view,
+    showHeaders: typeof patch.showHeaders === 'boolean' ? patch.showHeaders : g.showHeaders,
+    listStyle: patch.listStyle != null ? (patch.listStyle === 'ol' ? 'ol' : 'ul') : g.listStyle
+  };
+  saveGlobalTableState(_tableGlobalState);
+
+  _getAllTableIds().forEach(id => {
+    const cur = _getTableState(id);
+    applyTableState(id, {
+      view: _tableGlobalState.view,
+      showHeaders: _tableGlobalState.showHeaders,
+      listStyle: _tableGlobalState.listStyle,
+      synced: cur.synced
+    }, true);
+  });
+  updateGlobalTableControlsUi();
+}
+
+function _applyChildTablePatch(tableId, patch) {
   const cur = _getTableState(tableId);
-  applyTableState(tableId, {
-    view: view === 'list' ? 'list' : 'table',
-    showHeaders: cur.showHeaders,
-    listStyle: cur.listStyle
-  }, true);
+  const next = {
+    view: patch.view != null ? (patch.view === 'list' ? 'list' : 'table') : cur.view,
+    showHeaders: typeof patch.showHeaders === 'boolean' ? patch.showHeaders : cur.showHeaders,
+    listStyle: patch.listStyle != null ? (patch.listStyle === 'ol' ? 'ol' : 'ul') : cur.listStyle,
+    synced: cur.synced !== false
+  };
+
+  if (!next.synced) {
+    applyTableState(tableId, next, true);
+    updateGlobalTableControlsUi();
+    return;
+  }
+
+  _tableGlobalState = {
+    view: next.view,
+    showHeaders: next.showHeaders,
+    listStyle: next.listStyle
+  };
+  saveGlobalTableState(_tableGlobalState);
+
+  _getAllTableIds().forEach(id => {
+    const st = _getTableState(id);
+    if (id === tableId || st.synced !== false) {
+      applyTableState(id, {
+        view: patch.view != null ? next.view : st.view,
+        showHeaders: typeof patch.showHeaders === 'boolean' ? next.showHeaders : st.showHeaders,
+        listStyle: patch.listStyle != null ? next.listStyle : st.listStyle,
+        synced: true
+      }, true);
+    }
+  });
+  updateGlobalTableControlsUi();
+}
+
+function setTableView(tableId, view) {
+  _applyChildTablePatch(tableId, { view: view === 'list' ? 'list' : 'table' });
 }
 
 function toggleTableListHeaders(tableId) {
   const cur = _getTableState(tableId);
-  applyTableState(tableId, {
-    view: cur.view,
-    showHeaders: !cur.showHeaders,
-    listStyle: cur.listStyle
-  }, true);
+  _applyChildTablePatch(tableId, { showHeaders: !cur.showHeaders });
 }
 
 function toggleTableListStyle(tableId) {
   const cur = _getTableState(tableId);
-  applyTableState(tableId, {
-    view: cur.view,
-    showHeaders: cur.showHeaders,
-    listStyle: cur.listStyle === 'ol' ? 'ul' : 'ol'
-  }, true);
+  _applyChildTablePatch(tableId, { listStyle: cur.listStyle === 'ol' ? 'ul' : 'ol' });
+}
+
+function toggleTableSync(tableId) {
+  const cur = _getTableState(tableId);
+  const nextSynced = cur.synced === false;
+  if (nextSynced) {
+    const g = _getGlobalTableState();
+    applyTableState(tableId, {
+      view: g.view,
+      showHeaders: g.showHeaders,
+      listStyle: g.listStyle,
+      synced: true
+    }, true);
+  } else {
+    applyTableState(tableId, {
+      view: cur.view,
+      showHeaders: cur.showHeaders,
+      listStyle: cur.listStyle,
+      synced: false
+    }, true);
+  }
+  updateGlobalTableControlsUi();
+}
+
+function setAllTablesView(view) {
+  _applyParentTablePatch({ view: view === 'list' ? 'list' : 'table' });
+}
+
+function toggleAllTablesHeaders() {
+  const g = _getGlobalTableState();
+  _applyParentTablePatch({ showHeaders: g.showHeaders === false });
+}
+
+function setAllTablesListStyle(style) {
+  _applyParentTablePatch({ listStyle: style === 'ol' ? 'ol' : 'ul' });
+}
+
+function resyncAllTables() {
+  const g = _getGlobalTableState();
+  _getAllTableIds().forEach(id => {
+    applyTableState(id, {
+      view: g.view,
+      showHeaders: g.showHeaders,
+      listStyle: g.listStyle,
+      synced: true
+    }, true);
+  });
+  updateGlobalTableControlsUi();
 }
 
 function closeAllTableCopyMenus() {
@@ -815,13 +1035,22 @@ function copyTableAs(tableId, format) {
 }
 
 function initTableBlocks() {
-  document.querySelectorAll('.table-block').forEach((block, idx) => {
+  const blocks = Array.from(document.querySelectorAll('.table-block'));
+  const total = blocks.length;
+  blocks.forEach((block, idx) => {
     const tableId = block.dataset.tableId || block.id || ('table-' + (idx + 1));
     if (!block.id) block.id = tableId;
     if (!block.dataset.tableId) block.dataset.tableId = tableId;
+    if (total > 1) {
+      const titleLabel = block.querySelector('.table-title > .ui-text');
+      if (titleLabel) {
+        titleLabel.dataset.uiText = 'Tabla ' + (idx + 1) + '/' + total;
+      }
+    }
     const state = loadTableState(tableId);
     applyTableState(tableId, state, false);
   });
+  updateGlobalTableControlsUi();
 }
 
 document.addEventListener('click', closeAllTableCopyMenus);

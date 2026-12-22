@@ -138,6 +138,16 @@ li > .table-block {
   color: var(--success-badge-text);
 }
 
+.table-sync-btn {
+  color: var(--text-faint);
+}
+
+.table-sync-btn.active {
+  background-color: var(--primary-surface);
+  border-color: var(--primary);
+  color: var(--primary-hover);
+}
+
 .table-block:not(.is-list-view) .table-list-only {
   display: none;
 }

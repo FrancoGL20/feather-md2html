@@ -42,8 +42,10 @@ from md2html.templates.icons import (
     ICON_DOC,
     ICON_EXPORT,
     ICON_EXTERNAL,
+    ICON_FIT_WIDTH,
     ICON_LIST,
     ICON_LIST_ORDERED,
+    ICON_SYNC,
     ICON_TABLE,
     ICON_TAG,
     ICON_TOC_HIDE,
@@ -90,6 +92,14 @@ def _build_mermaid_card_html(diag_id: str, esc_code: str) -> str:
         f'      <span class="ui-text" data-ui-text="Diagrama Mermaid"></span>\n'
         f"    </div>\n"
         f'    <div class="mermaid-actions">\n'
+        f'      <button type="button" class="copy-btn sync-btn active" onclick="toggleMermaidSync(\'{diag_id}\')" aria-pressed="true" title="Sincronizado con el documento (clic para independizar)">\n'
+        f"        {ICON_SYNC}\n"
+        f'        <span class="ui-text" data-ui-text="Sync"></span>\n'
+        f"      </button>\n"
+        f'      <button type="button" class="copy-btn fit-btn active" onclick="toggleMermaidFit(\'{diag_id}\', this)" aria-pressed="true" title="Alternar entre ajustar al ancho y tamaño real con scroll">\n'
+        f"        {ICON_FIT_WIDTH}\n"
+        f'        <span class="ui-text" data-ui-text="Ajustar"></span>\n'
+        f"      </button>\n"
         f'      <div class="mermaid-export-wrapper">\n'
         f'        <button class="copy-btn export-btn" onclick="toggleMermaidExportMenu(\'{diag_id}\', event)" title="Exportar diagrama en SVG, PNG o JPG">\n'
         f"          {ICON_EXPORT}\n"
@@ -278,6 +288,10 @@ def _build_table_block_html(
         f"        {ICON_LIST_ORDERED}\n"
         f'        <span class="ui-text" data-ui-text="• / 1."></span>\n'
         f"      </button>\n"
+        f'      <button type="button" class="table-action-btn table-sync-btn active" onclick="toggleTableSync(\'{table_id}\')" aria-pressed="true" title="Sincronizado con el documento (clic para independizar)">\n'
+        f"        {ICON_SYNC}\n"
+        f'        <span class="ui-text" data-ui-text="Sync"></span>\n'
+        f"      </button>\n"
         f'      <div class="table-copy-wrapper">\n'
         f'        <button type="button" class="table-action-btn table-copy-btn" onclick="toggleTableCopyMenu(\'{table_id}\', event)" aria-expanded="false" aria-controls="table-copy-menu-{table_id}" title="Copiar tabla en distintos formatos">\n'
         f"          {ICON_COPY}\n"
@@ -426,6 +440,7 @@ def parse_markdown(
     title_line_consumed = False
     mermaid_count = 0
     has_mermaid = False
+    code_count = 0
     has_code = False
     table_count = 0
     has_table = False
@@ -437,7 +452,7 @@ def parse_markdown(
         return base if count == 1 else f"{base}-{count}"
 
     def render_code_block_helper(code_raw: str, lang: str) -> str:
-        nonlocal mermaid_count, has_mermaid, has_code
+        nonlocal mermaid_count, has_mermaid, code_count, has_code
         lang_lower = (lang or "").lower().strip()
 
         if lang_lower == "mermaid":
@@ -452,6 +467,7 @@ def parse_markdown(
             math_ctx.has_math = True
             return build_math_block_html(code_raw, math_block_id)
 
+        code_count += 1
         has_code = True
         code_html = highlight_code_block(code_raw, lang)
         if not read_code_aloud:
@@ -465,6 +481,10 @@ def parse_markdown(
             f'  <div class="code-header" aria-hidden="true">\n'
             f'    <span class="ui-text" data-ui-text="{lang_label}"></span>\n'
             f'    <div class="code-actions">\n'
+            f'      <button type="button" class="copy-btn sync-btn active" onclick="toggleCodeSync(this)" aria-pressed="true" title="Sincronizado con el documento (clic para independizar)">\n'
+            f"        {ICON_SYNC}\n"
+            f'        <span class="ui-text" data-ui-text="Sync"></span>\n'
+            f"      </button>\n"
             f'      <button class="copy-btn wrap-btn active" onclick="toggleCodeWrap(this)" title="Desactivar ajuste de línea">\n'
             f"        {ICON_WRAP}\n"
             f'        <span class="ui-text" data-ui-text="Ajuste"></span>\n'
@@ -788,6 +808,9 @@ def parse_markdown(
         "has_math": math_ctx.has_math,
         "has_code": has_code,
         "has_table": has_table,
+        "table_count": table_count,
+        "code_count": code_count,
+        "mermaid_count": mermaid_count,
     }
 
 

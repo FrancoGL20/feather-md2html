@@ -56,14 +56,21 @@ from md2html.core.services.catalog_service import (
     generate_latest_redirect,
 )
 from md2html.core.services.conversion_service import (
+    DEFAULT_CODE_WRAP,
+    DEFAULT_ELEMENTS_SYNC,
     DEFAULT_FONT_SIZE,
+    DEFAULT_MERMAID_FIT,
+    DEFAULT_MERMAID_SHOW_SOURCE,
     DEFAULT_TABLE_LIST_SHOW_HEADERS,
+    DEFAULT_TABLE_LIST_STYLE,
     DEFAULT_TABLE_VIEW,
     FONT_SIZE_LABELS,
     VALID_FONT_SIZES,
+    VALID_TABLE_LIST_STYLES,
     VALID_TABLE_VIEWS,
     convert_and_update_library,
     normalize_font_size,
+    normalize_table_list_style,
     normalize_table_view,
 )
 from md2html.templates.icons import (
@@ -92,6 +99,7 @@ from md2html.templates.icons import (
     ICON_WIDE_MODE,
 )
 from md2html.templates.loader import (
+    get_code_client_js,
     get_common_styles,
     get_html_doc_template,
     get_mermaid_client_js,
@@ -103,13 +111,20 @@ from md2html.templates.loader import (
 COMMON_STYLES = get_common_styles()
 HTML_DOC_TEMPLATE = get_html_doc_template()
 MERMAID_CLIENT_JS = get_mermaid_client_js()
+CODE_CLIENT_JS = get_code_client_js()
 TABLE_CLIENT_JS = get_table_client_js()
 
 __all__ = [
     "ALERT_ICONS",
+    "CODE_CLIENT_JS",
     "COMMON_STYLES",
+    "DEFAULT_CODE_WRAP",
+    "DEFAULT_ELEMENTS_SYNC",
     "DEFAULT_FONT_SIZE",
+    "DEFAULT_MERMAID_FIT",
+    "DEFAULT_MERMAID_SHOW_SOURCE",
     "DEFAULT_TABLE_LIST_SHOW_HEADERS",
+    "DEFAULT_TABLE_LIST_STYLE",
     "DEFAULT_TABLE_VIEW",
     "DEFAULT_TOC_MAX_LEVEL",
     "FONT_SIZE_LABELS",
@@ -145,6 +160,7 @@ __all__ = [
     "SUPPORTED_LANGUAGES",
     "TABLE_CLIENT_JS",
     "VALID_FONT_SIZES",
+    "VALID_TABLE_LIST_STYLES",
     "VALID_TABLE_VIEWS",
     "_INDEX_CACHE_LOCK",
     "_TITLE_CACHE",
@@ -163,6 +179,7 @@ __all__ = [
     "generate_latest_redirect",
     "generate_math_scripts",
     "get_cached_title_or_read",
+    "get_code_client_js",
     "get_math_runtime_code",
     "get_mermaid_runtime_code",
     "get_table_client_js",
@@ -174,6 +191,7 @@ __all__ = [
     "is_math_heading_or_line",
     "load_index_cache",
     "normalize_font_size",
+    "normalize_table_list_style",
     "normalize_table_view",
     "normalize_toc_max_level",
     "parse_list_items",
