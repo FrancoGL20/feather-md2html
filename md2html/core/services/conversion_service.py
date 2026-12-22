@@ -38,7 +38,26 @@ from md2html.templates.loader import (
     get_mermaid_client_js,
     get_mermaid_runtime_code,
     get_mermaid_styles,
+    get_table_client_js,
+    get_table_styles,
 )
+
+VALID_TABLE_VIEWS = ("table", "list")
+DEFAULT_TABLE_VIEW = "table"
+DEFAULT_TABLE_LIST_SHOW_HEADERS = True
+_TABLE_VIEW_ALIASES: Dict[str, str] = {
+    "table": "table",
+    "tabla": "table",
+    "list": "list",
+    "lista": "list",
+}
+
+
+def normalize_table_view(value: Any) -> str:
+    """Normalizes configured default table view into canonical ('table'|'list')."""
+    if isinstance(value, bool) or not isinstance(value, str):
+        return DEFAULT_TABLE_VIEW
+    return _TABLE_VIEW_ALIASES.get(value.strip().lower(), DEFAULT_TABLE_VIEW)
 
 VALID_FONT_SIZES = ("xs", "sm", "md", "lg", "xl")
 DEFAULT_FONT_SIZE = "md"
@@ -105,6 +124,8 @@ def convert_and_update_library(
     output_font_size: str = DEFAULT_FONT_SIZE,
     wide_mode: bool = False,
     toc_collapsed: bool = False,
+    table_default_view: str = DEFAULT_TABLE_VIEW,
+    table_list_show_headers: bool = DEFAULT_TABLE_LIST_SHOW_HEADERS,
 ) -> Dict[str, Any]:
     """
     Compiles Markdown to a standalone HTML document, persists it to root_dir_str,
@@ -148,6 +169,10 @@ def convert_and_update_library(
         time_suffix = now.strftime("%Y%m%d_%H%M%S")
         filename = f"{base_slug}_{time_suffix}.html"
         out_path = root_dir / filename
+
+    table_injection = ""
+    if parsed.get("has_table"):
+        table_injection = f"  <script>\n{get_table_client_js()}\n  </script>"
 
     mermaid_injection = ""
     if parsed.get("has_mermaid"):
@@ -216,10 +241,14 @@ def convert_and_update_library(
     raw_styles = get_document_base_styles()
     if parsed.get("has_code") or parsed.get("has_mermaid"):
         raw_styles += get_code_styles()
+    if parsed.get("has_table"):
+        raw_styles += get_table_styles()
     if parsed.get("has_mermaid"):
         raw_styles += get_mermaid_styles()
     if parsed.get("has_math"):
         raw_styles += get_math_styles()
+    safe_table_view = normalize_table_view(table_default_view)
+    safe_table_headers = "true" if bool(table_list_show_headers) else "false"
     template = _compact_template(get_html_doc_template())
     html_out = template.format(
         title=escape(final_title),
@@ -229,6 +258,8 @@ def convert_and_update_library(
         font_size_label=FONT_SIZE_LABELS[safe_font_size],
         default_wide=default_wide,
         default_toc_hidden=default_toc_hidden,
+        default_table_view=safe_table_view,
+        default_table_list_headers=safe_table_headers,
         wide_active_cls=wide_active_cls,
         wide_aria_pressed=wide_aria_pressed,
         wide_title=wide_title,
@@ -249,6 +280,7 @@ def convert_and_update_library(
         icon_wide_mode=ICON_WIDE_MODE,
         toc_toggle=toc_toggle,
         code_read_toggle=code_read_toggle,
+        table_scripts=table_injection,
         mermaid_scripts=mermaid_injection,
         math_scripts=math_injection,
     )

@@ -91,6 +91,17 @@
               <span>Ancho completo por defecto</span>
               <input type="checkbox" id="wideModeToggle" class="switch-input" onchange="toggleWideModeDefault()">
             </label>
+            <label class="switch-label" title="Vista inicial de las tablas en los nuevos documentos HTML (también se puede cambiar en cada tabla)">
+              <span>Vista de tablas por defecto</span>
+              <select id="tableDefaultViewSelect" class="select-compact" onchange="saveTableDefaultView()">
+                <option value="table" selected>Tabla</option>
+                <option value="list">Lista</option>
+              </select>
+            </label>
+            <label class="switch-label" title="En la vista lista de una tabla, muestra el nombre de cada columna antes del valor (desactívalo para ver solo contenido)">
+              <span>Títulos de columna en lista</span>
+              <input type="checkbox" id="tableListShowHeadersToggle" class="switch-input" onchange="toggleTableListShowHeaders()" checked>
+            </label>
           </div>
 
           <div class="prefs-section-divider"></div>

@@ -57,10 +57,14 @@ from md2html.core.services.catalog_service import (
 )
 from md2html.core.services.conversion_service import (
     DEFAULT_FONT_SIZE,
+    DEFAULT_TABLE_LIST_SHOW_HEADERS,
+    DEFAULT_TABLE_VIEW,
     FONT_SIZE_LABELS,
     VALID_FONT_SIZES,
+    VALID_TABLE_VIEWS,
     convert_and_update_library,
     normalize_font_size,
+    normalize_table_view,
 )
 from md2html.templates.icons import (
     ALERT_ICONS,
@@ -74,7 +78,11 @@ from md2html.templates.icons import (
     ICON_EXTERNAL,
     ICON_FOLDER,
     ICON_FONT_SIZE,
+    ICON_LIST,
+    ICON_LIST_ORDERED,
     ICON_SEARCH,
+    ICON_TABLE,
+    ICON_TAG,
     ICON_TOC,
     ICON_TOC_HIDE,
     ICON_TOC_PIN,
@@ -85,16 +93,21 @@ from md2html.templates.loader import (
     get_html_doc_template,
     get_mermaid_client_js,
     get_mermaid_runtime_code,
+    get_table_client_js,
+    get_table_styles,
 )
 
 COMMON_STYLES = get_common_styles()
 HTML_DOC_TEMPLATE = get_html_doc_template()
 MERMAID_CLIENT_JS = get_mermaid_client_js()
+TABLE_CLIENT_JS = get_table_client_js()
 
 __all__ = [
     "ALERT_ICONS",
     "COMMON_STYLES",
     "DEFAULT_FONT_SIZE",
+    "DEFAULT_TABLE_LIST_SHOW_HEADERS",
+    "DEFAULT_TABLE_VIEW",
     "DEFAULT_TOC_MAX_LEVEL",
     "FONT_SIZE_LABELS",
     "HTML_DOC_TEMPLATE",
@@ -108,7 +121,11 @@ __all__ = [
     "ICON_EXTERNAL",
     "ICON_FOLDER",
     "ICON_FONT_SIZE",
+    "ICON_LIST",
+    "ICON_LIST_ORDERED",
     "ICON_SEARCH",
+    "ICON_TABLE",
+    "ICON_TAG",
     "ICON_TOC",
     "ICON_TOC_HIDE",
     "ICON_TOC_PIN",
@@ -120,7 +137,9 @@ __all__ = [
     "MERMAID_CLIENT_JS",
     "MathContext",
     "SUPPORTED_LANGUAGES",
+    "TABLE_CLIENT_JS",
     "VALID_FONT_SIZES",
+    "VALID_TABLE_VIEWS",
     "_INDEX_CACHE_LOCK",
     "_TITLE_CACHE",
     "build_math_block_html",
@@ -140,6 +159,8 @@ __all__ = [
     "get_cached_title_or_read",
     "get_math_runtime_code",
     "get_mermaid_runtime_code",
+    "get_table_client_js",
+    "get_table_styles",
     "highlight_code",
     "highlight_code_block",
     "inline_formatting",
@@ -147,6 +168,7 @@ __all__ = [
     "is_math_heading_or_line",
     "load_index_cache",
     "normalize_font_size",
+    "normalize_table_view",
     "normalize_toc_max_level",
     "parse_list_items",
     "parse_markdown",

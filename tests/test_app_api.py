@@ -424,6 +424,48 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertNotIn('class="wide-mode"', html_ovr)
         self.assertIn('data-ui-text="Texto: XS"', html_ovr)
 
+    def test_post_config_updates_table_view_preferences_and_applies_to_conversion(self):
+        status_cfg, _, cfg_data = self._http_post_json("/api/config", {
+            "table_default_view": "list",
+            "table_list_show_headers": False,
+        })
+        self.assertEqual(status_cfg, 200)
+        self.assertEqual(cfg_data.get("table_default_view"), "list")
+        self.assertFalse(cfg_data.get("table_list_show_headers"))
+
+        saved_cfg = json.loads(self.test_config.read_text(encoding="utf-8"))
+        self.assertEqual(saved_cfg.get("table_default_view"), "list")
+        self.assertFalse(saved_cfg.get("table_list_show_headers"))
+
+        table_md = (
+            "# Comparativa\n\n"
+            "| Opción | Detalle |\n"
+            "| --- | --- |\n"
+            "| B1 | Arranque inmediato |\n"
+        )
+        status_conv, _, conv_data = self._http_post_json("/api/convert", {
+            "text": table_md,
+            "custom_title": "Doc Tabla Lista",
+            "auto_open": False,
+        })
+        self.assertEqual(status_conv, 200)
+        html_out = Path(conv_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-default-table-view="list"', html_out)
+        self.assertIn('data-default-table-list-headers="false"', html_out)
+        self.assertIn('class="table-block"', html_out)
+
+        status_ovr, _, ovr_data = self._http_post_json("/api/convert", {
+            "text": table_md,
+            "custom_title": "Override Tabla Normal",
+            "table_default_view": "table",
+            "table_list_show_headers": True,
+            "auto_open": False,
+        })
+        self.assertEqual(status_ovr, 200)
+        html_ovr = Path(ovr_data["file_path"]).read_text(encoding="utf-8")
+        self.assertIn('data-default-table-view="table"', html_ovr)
+        self.assertIn('data-default-table-list-headers="true"', html_ovr)
+
     def test_post_adjust_window(self):
         status, _, data = self._http_post_json("/api/adjust-window", {
             "screen_w": 1920,

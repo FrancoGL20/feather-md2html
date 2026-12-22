@@ -11,6 +11,8 @@ let currentConfig = {
   toc_collapsed: false,
   output_font_size: 'md',
   wide_mode: false,
+  table_default_view: 'table',
+  table_list_show_headers: true,
   global_hotkeys_enabled: true,
   hotkey_open_app: DEFAULT_HOTKEY_OPEN_APP,
   hotkey_convert_clipboard: DEFAULT_HOTKEY_CONVERT_CLIPBOARD,
@@ -112,6 +114,14 @@ function applyConfigToControls(data) {
   const wideModeToggle = document.getElementById('wideModeToggle');
   if (wideModeToggle) {
     wideModeToggle.checked = !!data.wide_mode;
+  }
+  const tableViewSelect = document.getElementById('tableDefaultViewSelect');
+  if (tableViewSelect && document.activeElement !== tableViewSelect) {
+    tableViewSelect.value = data.table_default_view === 'list' ? 'list' : 'table';
+  }
+  const tableHeadersToggle = document.getElementById('tableListShowHeadersToggle');
+  if (tableHeadersToggle) {
+    tableHeadersToggle.checked = data.table_list_show_headers !== false;
   }
   const autoCleanupToggle = document.getElementById('autoCleanupToggle');
   if (autoCleanupToggle) {
@@ -629,6 +639,36 @@ async function toggleWideModeDefault() {
   }
 }
 
+async function saveTableDefaultView() {
+  const sel = document.getElementById('tableDefaultViewSelect');
+  if (!sel) return;
+  const safeVal = sel.value === 'list' ? 'list' : 'table';
+  currentConfig.table_default_view = safeVal;
+  try {
+    const updated = await postConfigPatch({ table_default_view: safeVal });
+    const finalVal = updated.table_default_view === 'list' ? 'list' : 'table';
+    sel.value = finalVal;
+    showToast(finalVal === 'list' ? 'Vista de tablas: Lista' : 'Vista de tablas: Tabla');
+  } catch (err) {
+    console.error('Error guardando vista de tablas:', err);
+    showToast('No se pudo guardar la vista de tablas');
+  }
+}
+
+async function toggleTableListShowHeaders() {
+  const toggle = document.getElementById('tableListShowHeadersToggle');
+  if (!toggle) return;
+  const isChecked = toggle.checked;
+  currentConfig.table_list_show_headers = isChecked;
+  try {
+    await postConfigPatch({ table_list_show_headers: isChecked });
+    showToast(isChecked ? 'Títulos de columna en lista: ACTIVADOS' : 'Títulos de columna en lista: SOLO CONTENIDO');
+  } catch (err) {
+    console.error('Error guardando títulos de columna:', err);
+    showToast('No se pudo guardar la configuración de títulos');
+  }
+}
+
 async function toggleAutoCleanup() {
   const isChecked = document.getElementById('autoCleanupToggle').checked;
   currentConfig.auto_cleanup_enabled = isChecked;
@@ -1129,6 +1169,8 @@ async function performConversion() {
   const tocCollapsedToggle = document.getElementById('tocCollapsedToggle');
   const fontSizeSelect = document.getElementById('outputFontSizeSelect');
   const wideModeToggle = document.getElementById('wideModeToggle');
+  const tableViewSelect = document.getElementById('tableDefaultViewSelect');
+  const tableHeadersToggle = document.getElementById('tableListShowHeadersToggle');
   const parsedTocLevel = tocLevelSelect ? parseInt(tocLevelSelect.value, 10) : NaN;
   let payload = {
     custom_title: customTitle,
@@ -1137,7 +1179,9 @@ async function performConversion() {
     toc_max_level: Number.isFinite(parsedTocLevel) ? parsedTocLevel : (currentConfig.toc_max_level ?? 4),
     toc_collapsed: tocCollapsedToggle ? tocCollapsedToggle.checked : !!currentConfig.toc_collapsed,
     output_font_size: fontSizeSelect ? fontSizeSelect.value : (currentConfig.output_font_size || 'md'),
-    wide_mode: wideModeToggle ? wideModeToggle.checked : !!currentConfig.wide_mode
+    wide_mode: wideModeToggle ? wideModeToggle.checked : !!currentConfig.wide_mode,
+    table_default_view: tableViewSelect ? tableViewSelect.value : (currentConfig.table_default_view || 'table'),
+    table_list_show_headers: tableHeadersToggle ? tableHeadersToggle.checked : (currentConfig.table_list_show_headers !== false)
   };
 
   if (activeTab === 'file') {

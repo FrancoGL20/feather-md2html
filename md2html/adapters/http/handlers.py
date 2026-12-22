@@ -34,8 +34,11 @@ from md2html.core.services.catalog_service import (
 )
 from md2html.core.services.conversion_service import (
     DEFAULT_FONT_SIZE,
+    DEFAULT_TABLE_LIST_SHOW_HEADERS,
+    DEFAULT_TABLE_VIEW,
     convert_and_update_library,
     normalize_font_size,
+    normalize_table_view,
 )
 from md2html.core.services.retention_service import (
     DEFAULT_CLEANUP_MARGIN_MB,
@@ -446,6 +449,10 @@ def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None
             config["output_font_size"] = normalize_font_size(payload["output_font_size"])
         if "wide_mode" in payload:
             config["wide_mode"] = bool(payload["wide_mode"])
+        if "table_default_view" in payload:
+            config["table_default_view"] = normalize_table_view(payload["table_default_view"])
+        if "table_list_show_headers" in payload:
+            config["table_list_show_headers"] = bool(payload["table_list_show_headers"])
         if "system_tray_enabled" in payload:
             config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
         if "close_to_tray" in payload:
@@ -569,6 +576,15 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
         payload.get("output_font_size", config.get("output_font_size", DEFAULT_FONT_SIZE))
     )
     wide_mode = bool(payload.get("wide_mode", config.get("wide_mode", False)))
+    table_default_view = normalize_table_view(
+        payload.get("table_default_view", config.get("table_default_view", DEFAULT_TABLE_VIEW))
+    )
+    table_list_show_headers = bool(
+        payload.get(
+            "table_list_show_headers",
+            config.get("table_list_show_headers", DEFAULT_TABLE_LIST_SHOW_HEADERS),
+        )
+    )
 
     md_content = ""
     input_file = payload.get("file_path")
@@ -604,6 +620,8 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             toc_collapsed=toc_collapsed,
             output_font_size=output_font_size,
             wide_mode=wide_mode,
+            table_default_view=table_default_view,
+            table_list_show_headers=table_list_show_headers,
         )
         rt.add_recent_conversion(res)
 

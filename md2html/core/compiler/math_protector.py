@@ -133,6 +133,22 @@ class MathContext:
 
         return text
 
+    def restore_markdown(self, text: str) -> str:
+        """Restores math tokens back into raw LaTeX Markdown syntax (for metadata/copy)."""
+        for idx, (formula, kind) in enumerate(self.block_items):
+            token = f"{_TOKEN_BLOCK_PREFIX}{idx}\x00"
+            if token in text:
+                raw = f"\\[{formula}\\]" if kind == "bracket" else f"$${formula}$$"
+                text = text.replace(token, raw)
+
+        for idx, (formula, kind) in enumerate(self.inline_items):
+            token = f"{_TOKEN_INLINE_PREFIX}{idx}\x00"
+            if token in text:
+                raw = f"\\({formula}\\)" if kind == "paren" else f"${formula}$"
+                text = text.replace(token, raw)
+
+        return text
+
 
 def build_math_block_html(formula: str, block_id: int) -> str:
     """Builds a display math HTML container for fenced ```math or ```equation blocks."""

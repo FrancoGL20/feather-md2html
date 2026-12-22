@@ -129,6 +129,44 @@ ICON_WIDE_MODE = (
     '<line x1="3" y1="12" x2="21" y2="12"></line></svg>'
 )
 
+ICON_TABLE = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>'
+    '<line x1="3" y1="9" x2="21" y2="9"></line>'
+    '<line x1="3" y1="15" x2="21" y2="15"></line>'
+    '<line x1="9" y1="9" x2="9" y2="21"></line></svg>'
+)
+
+ICON_LIST = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<line x1="8" y1="6" x2="21" y2="6"></line>'
+    '<line x1="8" y1="12" x2="21" y2="12"></line>'
+    '<line x1="8" y1="18" x2="21" y2="18"></line>'
+    '<line x1="3" y1="6" x2="3.01" y2="6"></line>'
+    '<line x1="3" y1="12" x2="3.01" y2="12"></line>'
+    '<line x1="3" y1="18" x2="3.01" y2="18"></line></svg>'
+)
+
+ICON_LIST_ORDERED = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<line x1="10" y1="6" x2="21" y2="6"></line>'
+    '<line x1="10" y1="12" x2="21" y2="12"></line>'
+    '<line x1="10" y1="18" x2="21" y2="18"></line>'
+    '<path d="M4 6h1v4"></path>'
+    '<path d="M4 10h2"></path>'
+    '<path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"></path></svg>'
+)
+
+ICON_TAG = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>'
+    '<line x1="7" y1="7" x2="7.01" y2="7"></line></svg>'
+)
+
 ALERT_ICONS: Dict[str, str] = {
     "note": (
         '<svg viewBox="0 0 16 16" fill="currentColor">'

@@ -29,7 +29,10 @@ from md2html.core.compiler.markdown_parser import (
 )
 from md2html.core.services.conversion_service import (
     DEFAULT_FONT_SIZE,
+    DEFAULT_TABLE_LIST_SHOW_HEADERS,
+    DEFAULT_TABLE_VIEW,
     normalize_font_size,
+    normalize_table_view,
 )
 from md2html.core.services.retention_service import (
     DEFAULT_CLEANUP_MARGIN_MB,
@@ -222,6 +225,8 @@ class JsonConfigRepository:
                 "toc_collapsed": False,
                 "output_font_size": DEFAULT_FONT_SIZE,
                 "wide_mode": False,
+                "table_default_view": DEFAULT_TABLE_VIEW,
+                "table_list_show_headers": DEFAULT_TABLE_LIST_SHOW_HEADERS,
                 "system_tray_enabled": True,
                 "close_to_tray": True,
                 "first_tray_notification_shown": False,
@@ -320,6 +325,12 @@ class JsonConfigRepository:
                 config.get("output_font_size", DEFAULT_FONT_SIZE)
             )
             config["wide_mode"] = bool(config.get("wide_mode", False))
+            config["table_default_view"] = normalize_table_view(
+                config.get("table_default_view", DEFAULT_TABLE_VIEW)
+            )
+            config["table_list_show_headers"] = bool(
+                config.get("table_list_show_headers", DEFAULT_TABLE_LIST_SHOW_HEADERS)
+            )
             config["global_hotkeys_enabled"] = bool(config.get("global_hotkeys_enabled", True))
             config["hotkey_open_app"] = normalize_hotkey(
                 config.get("hotkey_open_app", DEFAULT_HOTKEY_OPEN_APP),
