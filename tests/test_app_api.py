@@ -122,6 +122,15 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
         self.assertIn("cleanupMarginMbInput", body_text)
         self.assertIn("cleanupNowBtn", body_text)
         self.assertIn("libraryUsageBadge", body_text)
+        self.assertIn("/assets/app_icon.svg?v=2", body_text)
+        self.assertIn("/favicon.ico?v=2", body_text)
+
+    def test_get_favicon_ico_and_no_cache_header(self):
+        status, headers, body = self._http_get("/favicon.ico")
+        self.assertEqual(status, 200)
+        self.assertIn("image/x-icon", headers.get("Content-Type", ""))
+        self.assertIn("no-cache", headers.get("Cache-Control", ""))
+        self.assertGreater(len(body), 0)
 
     def test_get_assets_serves_existing_icon(self):
         status, headers, body = self._http_get("/assets/app_icon.png")
@@ -751,11 +760,34 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
 
     def test_post_quit_app_endpoint(self):
         try:
-            status, _, data = self._http_post_json("/api/quit-app")
+            with patch("app.close_app_window", return_value=True) as mock_close:
+                status, _, data = self._http_post_json("/api/quit-app")
             self.assertEqual(status, 200)
             self.assertEqual(data.get("status"), "quitting")
             self.assertIsNotNone(app.shutdown_scheduled_time)
+            self.assertTrue(app._lifecycle.force_shutdown)
+            mock_close.assert_called_once_with(include_discovered=True, ensure_closed=True)
+            pending = app._lifecycle.consume_ui_action()
+            self.assertIsNotNone(pending)
+            self.assertEqual(pending["action"], "close_window")
         finally:
+            app.cancel_scheduled_shutdown()
+            app._lifecycle.consume_ui_action()
+
+    def test_post_shutdown_window_unload_ignored_when_force_shutdown_active(self):
+        from unittest.mock import MagicMock
+
+        orig_tray = app.tray_instance
+        tray_mock = MagicMock()
+        app.tray_instance = tray_mock
+        try:
+            app.schedule_shutdown(5.0, force=True)
+            status, _, data = self._http_post_json("/api/shutdown", {"reason": "window_unload"})
+            self.assertEqual(status, 200)
+            self.assertEqual(data.get("status"), "quitting")
+            tray_mock.show_balloon.assert_not_called()
+        finally:
+            app.tray_instance = orig_tray
             app.cancel_scheduled_shutdown()
 
     def test_post_shutdown_with_window_unload_preserves_tray(self):
@@ -1074,8 +1106,12 @@ class TestAppAPI(IsolatedEnvironmentTestCase):
             "toggleShortcutsModal",
             "e.key === 'F1'",
             "paste_and_convert",
+            "close_window",
+            "DOUBLE_ESC_WINDOW_MS",
+            "lastEscapeCloseAttemptAt",
         ):
             self.assertIn(snippet, js, f"Falta lógica JS {snippet}")
+        self.assertIn("Esc × 2", html)
 
 
 if __name__ == "__main__":
