@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $AppAumid = "MarkdownToHTML.DesktopApp"
 $AppDisplayName = "Markdown to HTML"
 $AppPublisher = "Francisco Gutiérrez"
-$AppVersion = "2.0.0"
+$AppVersion = "2.1.0"
 $RunValueName = "MarkdownToHTML_App"
 $LauncherName = "MarkdownToHTML.exe"
 
