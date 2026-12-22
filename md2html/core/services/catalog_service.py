@@ -18,6 +18,7 @@ from md2html.adapters.storage.index_cache import (
     save_index_cache,
 )
 from md2html.core.compiler.inline_parser import escape
+from md2html.core.models import format_storage_size
 from md2html.templates.icons import ICON_BOLT, ICON_COPY, ICON_DOC, ICON_SEARCH
 from md2html.templates.loader import (
     get_catalog_styles,
@@ -37,12 +38,14 @@ def generate_index_html(root_dir: Path, known_titles: Optional[Dict[str, str]] =
     cache_dirty = False
 
     html_files = []
+    total_bytes = 0
     for f in root_dir.glob("*.html"):
         if f.name.lower() in ("index.html", "latest.html"):
             continue
         try:
             stat = f.stat()
             mtime = stat.st_mtime
+            total_bytes += int(stat.st_size)
             size_kb = max(1, round(stat.st_size / 1024))
 
             if f.name in known_titles:
@@ -92,11 +95,11 @@ def generate_index_html(root_dir: Path, known_titles: Optional[Dict[str, str]] =
               <span class="doc-card-icon">{ICON_DOC}</span>
               <h2 class="doc-card-title"><a href="./{fn}">{ttl}</a></h2>
             </div>
-            <span class="doc-card-date">📅 {dt_s}</span>
+            <span class="doc-card-date">{dt_s}</span>
           </div>
           <div class="doc-card-meta">
             <code class="doc-card-slug">{fn}</code>
-            <span class="doc-card-size">💾 {doc['size_kb']} KB</span>
+            <span class="doc-card-size">{doc['size_kb']} KB</span>
           </div>
           <div class="doc-card-actions">
             <a href="./{fn}" class="doc-btn doc-btn-primary">{ICON_DOC} Abrir Documento</a>
@@ -111,7 +114,9 @@ def generate_index_html(root_dir: Path, known_titles: Optional[Dict[str, str]] =
         if items_html
         else """
     <div class="empty-state">
-      <div class="empty-state-icon">📂</div>
+      <div class="empty-state-icon">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+      </div>
       <h3>No hay documentos generados todavía</h3>
       <p>Genera tu primer documento desde la aplicación de escritorio y aparecerá listado aquí automáticamente.</p>
     </div>
@@ -127,6 +132,7 @@ def generate_index_html(root_dir: Path, known_titles: Optional[Dict[str, str]] =
         newest_link=newest_link,
         icon_bolt=ICON_BOLT,
         doc_count=len(html_files),
+        total_size_label=format_storage_size(total_bytes),
         icon_search=ICON_SEARCH,
         cards_markup=cards_markup,
         root_dir_escaped=escape(str(root_dir)),
@@ -151,6 +157,25 @@ def generate_latest_redirect(root_dir: Path, newest_file: Path, doc_title: str) 
     with open(latest_file, "w", encoding="utf-8") as f:
         f.write(latest_content)
     return latest_file
+
+
+def refresh_catalog_and_latest(root_dir: Path) -> None:
+    """Regenerates index.html and ensures latest.html points to the newest document."""
+    generate_index_html(root_dir)
+    rem = [
+        f
+        for f in root_dir.glob("*.html")
+        if f.name.lower() not in ("index.html", "latest.html")
+    ]
+    if rem:
+        rem.sort(key=lambda x: x.stat().st_mtime, reverse=True)
+        newest = rem[0]
+        newest_title = extract_title_from_html(newest)
+        generate_latest_redirect(root_dir, newest, newest_title)
+    else:
+        latest_p = root_dir / "latest.html"
+        if latest_p.exists():
+            latest_p.unlink()
 
 
 def delete_document_from_library(
@@ -205,21 +230,7 @@ def delete_document_from_library(
         pass
 
     try:
-        generate_index_html(root_dir)
-        rem = [
-            f
-            for f in root_dir.glob("*.html")
-            if f.name.lower() not in ("index.html", "latest.html")
-        ]
-        if rem:
-            rem.sort(key=lambda x: x.stat().st_mtime, reverse=True)
-            newest = rem[0]
-            newest_title = extract_title_from_html(newest)
-            generate_latest_redirect(root_dir, newest, newest_title)
-        else:
-            latest_p = root_dir / "latest.html"
-            if latest_p.exists():
-                latest_p.unlink()
+        refresh_catalog_and_latest(root_dir)
     except Exception as e:
         print(f"Aviso actualizando biblioteca tras eliminación: {e}")
 

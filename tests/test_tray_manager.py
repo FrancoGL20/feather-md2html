@@ -126,6 +126,93 @@ class TestTrayManager(unittest.TestCase):
         finally:
             tray.stop()
 
+    def test_convert_clipboard_callback_and_wm_command(self):
+        """Valida que ID_MENU_CONVERT_CLIPBOARD despache on_convert_clipboard."""
+        events = []
+        tray = tray_manager.TrayManager(
+            icon_path=self.icon_path,
+            on_convert_clipboard=lambda: events.append("convert_clipboard"),
+            log_callback=self._log,
+        )
+        from md2html.adapters.os_win32.system_tray import ID_MENU_CONVERT_CLIPBOARD, WM_COMMAND
+
+        ret = tray._window_proc(0, WM_COMMAND, ID_MENU_CONVERT_CLIPBOARD, 0)
+        self.assertEqual(ret, 0)
+        time.sleep(0.08)
+        self.assertEqual(events, ["convert_clipboard"])
+
+    def test_custom_balloon_constants_and_hballoon_icon_usage(self):
+        """Valida que el fallback de globo use NIIF_USER|NIIF_LARGE_ICON y nunca NIIF_INFO."""
+        from md2html.adapters.os_win32.system_tray import NIIF_LARGE_ICON, NIIF_USER
+
+        self.assertEqual(NIIF_USER, 0x00000004)
+        self.assertEqual(NIIF_LARGE_ICON, 0x00000020)
+
+        tray = tray_manager.TrayManager(icon_path=self.icon_path, log_callback=self._log)
+        tray._is_icon_added = True
+        tray.hwnd = 1234
+        tray.hicon = 5678
+        tray.hballoon_icon = 9999
+
+        captured = {}
+
+        def fake_notify(msg, p_nid):
+            captured["flags"] = p_nid._obj.dwInfoFlags
+            captured["hBalloonIcon"] = p_nid._obj.hBalloonIcon
+            captured["title"] = p_nid._obj.szInfoTitle
+            return 1
+
+        with patch.object(tray_manager.shell32, "Shell_NotifyIconW", side_effect=fake_notify):
+            ok = tray.show_balloon("HTML generado", "Demo", _skip_toast=True)
+
+        self.assertTrue(ok)
+        self.assertEqual(captured["flags"], NIIF_USER | NIIF_LARGE_ICON)
+        self.assertEqual(captured["hBalloonIcon"], 9999)
+
+    def test_notifications_build_toast_xml_and_fallback(self):
+        """Valida escape XML, truncado, launch URL y fallback de show_native_notification."""
+        from md2html.adapters.os_win32.notifications import (
+            APP_AUMID,
+            APP_DISPLAY_NAME,
+            APP_PUBLISHER,
+            build_toast_xml,
+            show_native_notification,
+        )
+
+        self.assertEqual(APP_AUMID, "MarkdownToHTML.DesktopApp")
+        self.assertEqual(APP_DISPLAY_NAME, "Markdown to HTML")
+        self.assertEqual(APP_PUBLISHER, "Francisco Gutiérrez")
+
+        xml_out = build_toast_xml(
+            title='HTML <generado> & "listo"',
+            message="A" * 250,
+            attribution="105 ms · Biblioteca actualizada",
+            launch_url='file:///C:/Docs/test"1.html',
+            silent=True,
+        )
+        self.assertIn('HTML &lt;generado&gt; &amp; "listo"', xml_out)
+        self.assertIn('activationType="protocol"', xml_out)
+        self.assertIn('launch="file:///C:/Docs/test&quot;1.html"', xml_out)
+        self.assertIn('placement="attribution"', xml_out)
+        self.assertIn('<audio silent="true"/>', xml_out)
+        self.assertIn("…", xml_out)
+
+        fallback_mock = MagicMock()
+        fallback_mock.show_balloon.return_value = True
+        with patch("md2html.adapters.os_win32.notifications.show_windows_toast", return_value=False):
+            ok = show_native_notification(
+                title="Título",
+                message="Mensaje",
+                fallback_tray=fallback_mock,
+                async_dispatch=False,
+            )
+        self.assertTrue(ok)
+        fallback_mock.show_balloon.assert_called_once_with(
+            title="Título",
+            message="Mensaje",
+            _skip_toast=True,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

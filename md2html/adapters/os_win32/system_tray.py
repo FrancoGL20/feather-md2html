@@ -42,6 +42,9 @@ NIIF_NONE = 0x00000000
 NIIF_INFO = 0x00000001
 NIIF_WARNING = 0x00000002
 NIIF_ERROR = 0x00000003
+NIIF_USER = 0x00000004
+NIIF_NOSOUND = 0x00000010
+NIIF_LARGE_ICON = 0x00000020
 
 IMAGE_ICON = 1
 LR_LOADFROMFILE = 0x00000010
@@ -60,6 +63,7 @@ ID_MENU_OPEN_APP = 1001
 ID_MENU_OPEN_FOLDER = 1002
 ID_MENU_OPEN_INDEX = 1003
 ID_MENU_QUIT = 1004
+ID_MENU_CONVERT_CLIPBOARD = 1005
 
 # Periodic self-healing: Explorer can silently drop notification icons (restarts, sleep/resume,
 # session lock, display changes) without delivering TaskbarCreated to the hidden window.
@@ -253,6 +257,7 @@ class TrayManager:
         on_open_index: Optional[Callable[[], None]] = None,
         on_quit: Optional[Callable[[], None]] = None,
         log_callback: Optional[Callable[[str], None]] = None,
+        on_convert_clipboard: Optional[Callable[[], None]] = None,
     ) -> None:
         self.icon_path = Path(icon_path) if icon_path else None
         self.tooltip = tooltip[:127]
@@ -260,10 +265,12 @@ class TrayManager:
         self.on_open_folder = on_open_folder
         self.on_open_index = on_open_index
         self.on_quit = on_quit
+        self.on_convert_clipboard = on_convert_clipboard
         self.log_callback = log_callback or (lambda msg: None)
 
         self.hwnd: Optional[int] = None
         self.hicon: Optional[int] = None
+        self.hballoon_icon: Optional[int] = None
         self.hinst: Optional[int] = None
         self.class_name = f"MarkdownToHTML_TrayWindow_{id(self)}"
         self.wm_taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
@@ -280,11 +287,15 @@ class TrayManager:
         except Exception:
             pass
 
-    def _load_icon(self) -> wintypes.HICON:
+    def _load_icon(self, large: bool = False) -> wintypes.HICON:
         if self.icon_path and self.icon_path.is_file():
             try:
-                cx = user32.GetSystemMetrics(49) or 16
-                cy = user32.GetSystemMetrics(50) or 16
+                if large:
+                    cx = user32.GetSystemMetrics(11) or 32  # SM_CXICON
+                    cy = user32.GetSystemMetrics(12) or 32  # SM_CYICON
+                else:
+                    cx = user32.GetSystemMetrics(49) or 16  # SM_CXSMICON
+                    cy = user32.GetSystemMetrics(50) or 16  # SM_CYSMICON
                 hicon = user32.LoadImageW(
                     None,
                     str(self.icon_path.resolve()),
@@ -357,18 +368,58 @@ class TrayManager:
             finally:
                 self._is_icon_added = False
 
-    def show_balloon(self, title: str, message: str, timeout_ms: int = 3500) -> bool:
-        """Displays a native Windows balloon notification from the system tray icon."""
+    def show_balloon(
+        self,
+        title: str,
+        message: str,
+        timeout_ms: int = 3500,
+        attribution: str = "",
+        launch_url: str = "",
+        _skip_toast: bool = False,
+    ) -> bool:
+        """
+        Displays a branded Windows 10/11 Toast notification, falling back to a custom-icon
+        tray balloon (never the legacy blue info circle) if WinRT toast delivery fails.
+        """
         if not self._is_icon_added or not self.hwnd:
             return False
+
+        if not _skip_toast:
+            try:
+                from md2html.adapters.os_win32.notifications import show_native_notification
+
+                app_dir = (
+                    self.icon_path.parent.parent
+                    if self.icon_path and self.icon_path.parent.name.lower() == "assets"
+                    else None
+                )
+                show_native_notification(
+                    title=title,
+                    message=message,
+                    attribution=attribution,
+                    launch_url=launch_url,
+                    fallback_tray=self,
+                    app_dir=app_dir,
+                    async_dispatch=True,
+                    log_callback=self._log,
+                )
+                return True
+            except Exception as e:
+                self._log(f"Aviso enviando Toast WinRT desde tray, usando globo personalizado: {e}")
+
         try:
             nid = self._create_notify_icon_data(flags=NIF_INFO)
             nid.szInfoTitle = title[:63]
             nid.szInfo = message[:255]
-            nid.dwInfoFlags = NIIF_INFO
+            balloon_hicon = self.hballoon_icon or self.hicon
+            if balloon_hicon:
+                nid.hBalloonIcon = balloon_hicon
+                nid.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON
+            else:
+                nid.dwInfoFlags = NIIF_NONE
             nid.u.uTimeout = timeout_ms
             res = shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
-            self._log(f"Notificación en globo enviada ({title}): resultado={res}")
+            self._log(f"Notificación en globo personalizada enviada ({title}): resultado={res}")
             return bool(res)
         except Exception as e:
             self._log(f"Error mostrando notificación en globo: {e}")
@@ -386,6 +437,12 @@ class TrayManager:
         try:
             user32.AppendMenuW(hmenu, MF_STRING, ID_MENU_OPEN_APP, "📌 Abrir Markdown to HTML")
             user32.SetMenuDefaultItem(hmenu, ID_MENU_OPEN_APP, MF_BYCOMMAND)
+            user32.AppendMenuW(
+                hmenu,
+                MF_STRING,
+                ID_MENU_CONVERT_CLIPBOARD,
+                "⚡ Convertir Portapapeles",
+            )
             user32.AppendMenuW(hmenu, MF_STRING, ID_MENU_OPEN_FOLDER, "📂 Abrir Carpeta de Documentos")
             user32.AppendMenuW(hmenu, MF_STRING, ID_MENU_OPEN_INDEX, "📚 Ver Biblioteca (index.html)")
             user32.AppendMenuW(hmenu, MF_SEPARATOR, 0, None)
@@ -424,6 +481,9 @@ class TrayManager:
             cmd_id = wintypes.LOWORD(wparam) if hasattr(wintypes, "LOWORD") else (wparam & 0xFFFF)
             if cmd_id == ID_MENU_OPEN_APP:
                 self._dispatch_callback(self.on_open_app)
+                return 0
+            if cmd_id == ID_MENU_CONVERT_CLIPBOARD:
+                self._dispatch_callback(self.on_convert_clipboard)
                 return 0
             if cmd_id == ID_MENU_OPEN_FOLDER:
                 self._dispatch_callback(self.on_open_folder)
@@ -492,7 +552,8 @@ class TrayManager:
             self._is_running = False
             return
 
-        self.hicon = self._load_icon()
+        self.hicon = self._load_icon(large=False)
+        self.hballoon_icon = self._load_icon(large=True)
         self._add_tray_icon()
         user32.SetTimer(self.hwnd, ID_TIMER_HEALTH, HEALTH_CHECK_INTERVAL_MS, None)
         self._is_running = True
@@ -512,6 +573,9 @@ class TrayManager:
             self.hwnd = None
         if self.class_name and self.hinst:
             user32.UnregisterClassW(self.class_name, self.hinst)
+        if self.hballoon_icon:
+            user32.DestroyIcon(self.hballoon_icon)
+            self.hballoon_icon = None
         if self.hicon:
             user32.DestroyIcon(self.hicon)
             self.hicon = None

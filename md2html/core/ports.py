@@ -7,7 +7,7 @@ decoupled from filesystem, HTTP, and Windows OS implementations.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Protocol, Tuple
+from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple
 
 
 class ConfigRepositoryPort(Protocol):
@@ -17,6 +17,11 @@ class ConfigRepositoryPort(Protocol):
         ...
 
     def save_config(self, config: Dict[str, Any]) -> None:
+        ...
+
+    def update_config(
+        self, updater: Callable[[Dict[str, Any]], Optional[bool]]
+    ) -> Dict[str, Any]:
         ...
 
     def add_recent_conversion(self, doc_info: Dict[str, Any]) -> None:
@@ -58,6 +63,13 @@ class WindowManagerPort(Protocol):
         pos_y: Optional[int] = None,
         retries: int = 25,
     ) -> bool:
+        ...
+
+
+    def minimize_app_window(self) -> bool:
+        ...
+
+    def close_app_window(self) -> bool:
         ...
 
 

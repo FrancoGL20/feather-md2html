@@ -22,7 +22,9 @@ Todo agente que interactúe con este repositorio debe clasificar el requerimient
 
 > [!CAUTION]
 > ### REGLA DE ORO INVIOLABLE: NUNCA DESARROLLAR DIRECTAMENTE EN `develop` NI EN `master`
-> Antes de escribir una sola línea de código, crear un archivo nuevo o modificar una prueba, el agente **DEBE OBLIGATORIAMENTE crear y posicionarse en la rama de trabajo correspondiente**. No se tolerará código huérfano ni commits directos en ramas principales.
+> 1. **Ramificación Obligatoria:** Antes de escribir una sola línea de código, crear un archivo nuevo o modificar una prueba, el agente **DEBE OBLIGATORIAMENTE crear y posicionarse en la rama de trabajo correspondiente**. No se tolerará código huérfano ni commits directos en ramas principales.
+> 2. **Aislamiento de `master`:** La rama `master` representa código de producción y solo se modifica mediante releases oficiales (`release/*`) o revisiones de emergencia (`hotfix/*`) con tags semánticos (`vX.Y.Z`). Ningún feature ni bugfix ordinario debe fusionarse a `master`.
+> 3. **Prohibición de `git merge master` en `develop`:** En ningún caso se debe ejecutar `git merge master` ni `git merge origin/master` dentro de `develop` si `master` contiene commits que no provienen de un release tag oficial. Si `develop` requiere sincronizarse con un release, se debe hacer referencia explícita al tag semántico (`git merge vX.Y.Z`).
 
 ### Ciclo de 8 Fases Obligatorio del Desarrollador Profesional:
 
@@ -61,16 +63,28 @@ Todo agente que interactúe con este repositorio debe clasificar el requerimient
      - `docs(<scope>): ...` para documentación, manuales y reglas de contexto.
      - `refactor(<scope>): ...` para reestructuraciones sin cambio de funcionalidad.
 
-7. **Fase 7: Merge Limpio con `--no-ff` y Limpieza de Ramas:**
+7. **Fase 7: Merge Limpio con `--no-ff`, Push y Limpieza de Ramas:**
    - Asegurar que la suite completa pase al 100% en la rama de trabajo.
    - Cambiar a `develop`: `git checkout develop`.
    - Integrar sin fast-forward: `git merge --no-ff feature/<nombre> -m "merge: feature/<nombre> into develop"`.
    - Re-ejecutar `python run_tests.py` sobre `develop` para certificar la integración.
+   - Publicar los cambios en el remoto: `git push origin develop` (y `git push origin master` si es un release/hotfix).
    - Eliminar la rama local de trabajo: `git branch -d feature/<nombre>`.
 
 8. **Fase 8: Cierre de Ticket, Resumen Estandarizado y Comandos Git:**
    - De acuerdo con [closing_protocol.md](file:///c:/General/MarkdownToHTML_App/.agents/rules/closing_protocol.md), cada tarea es un **Ticket**.
-   - Proporcionar de forma obligatoria el **Resumen Estandarizado de Cierre de Ticket** (Cambios realizados, Cosas nuevas, Pruebas existentes, Pruebas nuevas, Archivos modificados y Creados).
+   - **Entrega Inmediata Obligatoria:** En la **misma respuesta** donde se entrega la solución implementada o corregida, proporcionar de forma obligatoria el **Resumen Estandarizado de Cierre de Ticket** (Cambios realizados, Cosas nuevas, Pruebas existentes, Pruebas nuevas, Archivos modificados y Creados) y el bloque completo de **Comandos Estandarizados de Git** (commits semánticos atómicos, merge `--no-ff` a `develop`, push, borrado de rama y verificación de árbol limpio).
+   - **Consciencia de Flujo Humano:** El agente debe entregar este bloque estando plenamente consciente de que el usuario primero probará la funcionalidad y la revisará. Si todo está correcto, el usuario ejecutará los comandos; si hay errores o ajustes, no los ejecutará y lo reportará al agente. Queda prohibido esperar a que el usuario pida los comandos para entregarlos.
    - Presentar la **Retrospectiva de Auto-mejora**: si no hay mejoras al contexto mencionarlo explícitamente; si se identificó una mejora, indicar archivo, cambios propuestos y formular una pregunta de confirmación esperando un "SÍ" explícito del usuario antes de aplicar cambios en archivos de contexto.
-   - Entregar el bloque completo de **Comandos Estandarizados de Git** (commits semánticos atómicos, merge `--no-ff` a `develop` y verificación de árbol limpio).
-   - Mostrar el árbol de commits (`git log -n 5 --graph --oneline`) y `git status` limpio.
+
+---
+
+## 3. Versionado Semántico (SemVer) y Bloque Independiente de Release
+
+- **Separación obligatoria:** El cierre de tickets ordinarios en `develop` y la publicación de una release oficial (`release/vX.Y.Z` → `master`) son bloques **siempre independientes**. En un ticket ordinario solo se entrega una sugerencia breve de incremento SemVer (`PATCH` / `MINOR` / `MAJOR`) sin mezclar tags ni merges a `master`.
+- **Criterios SemVer (`MAJOR.MINOR.PATCH`):**
+  - `PATCH` (`X.Y.Z+1`): `fix`, `bugfix/*`, `hotfix/*` sin nuevas funcionalidades.
+  - `MINOR` (`X.Y+1.0`): `feat`, `feature/*` retrocompatibles, mejoras de UI/UX o nuevas opciones.
+  - `MAJOR` (`X+1.0.0`): cambios incompatibles (*breaking changes*) o reescrituras mayores.
+- **Sincronización atómica de versión** (verificada por `test_app_version_synchronized_across_all_distribution_files`): `md2html/__init__.py`, `install_shortcuts.ps1`, `MarkdownToHTML.cs`, `assets/app.manifest`, `CHANGELOG.md` y badge en `README.md`.
+- **Publicación de release:** usar `git push origin master --follow-tags`, sincronizar de vuelta a `develop` con `git merge --no-ff release/vX.Y.Z` y borrar la rama temporal. Ver plantilla completa en [closing_protocol.md](file:///c:/General/MarkdownToHTML_App/.agents/rules/closing_protocol.md) y [GIT_FLOW.md](file:///c:/General/MarkdownToHTML_App/GIT_FLOW.md).

@@ -10,7 +10,7 @@ import json
 import re
 import threading
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional
 
 _INDEX_CACHE_LOCK = threading.Lock()
 _TITLE_CACHE: Dict[str, Dict[str, Any]] = {}
@@ -40,16 +40,34 @@ def save_index_cache(root_dir: Path, cache: Dict[str, Any]) -> None:
         pass
 
 
-def remove_from_index_cache(root_dir: Path, filename: str) -> None:
-    """Removes a deleted document's entry from both disk and in-memory title caches."""
+def remove_many_from_index_cache(root_dir: Path, filenames: Iterable[str]) -> None:
+    """Removes multiple deleted documents from both disk and in-memory title caches in one write."""
+    targets = {name for name in filenames if name}
+    if not targets:
+        return
+
     cache = load_index_cache(root_dir)
-    if filename in cache:
-        del cache[filename]
+    dirty = False
+    for filename in targets:
+        if filename in cache:
+            del cache[filename]
+            dirty = True
+    if dirty:
         save_index_cache(root_dir, cache)
+
     with _INDEX_CACHE_LOCK:
         for k in list(_TITLE_CACHE.keys()):
-            if k.endswith(filename) or k.endswith(f"\\{filename}") or k.endswith(f"/{filename}"):
+            if any(
+                k == fn or k.endswith(f"\\{fn}") or k.endswith(f"/{fn}")
+                for fn in targets
+            ):
                 _TITLE_CACHE.pop(k, None)
+
+
+def remove_from_index_cache(root_dir: Path, filename: str) -> None:
+    """Removes a deleted document's entry from both disk and in-memory title caches."""
+    if filename:
+        remove_many_from_index_cache(root_dir, {filename})
 
 
 def get_cached_title_or_read(file_path: Path, known_title: Optional[str] = None) -> str:

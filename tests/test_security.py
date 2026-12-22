@@ -88,10 +88,33 @@ class TestSecurityDefenses(IsolatedEnvironmentTestCase):
 
     def test_xss_script_tags_escaped_in_code_blocks(self):
         """Ensure script tags inside code blocks are HTML-escaped and non-executable."""
+        import html as html_lib
+        import re
+
         md = "```html\n<script>alert('xss');</script>\n```"
         compiled = md_engine.compile_markdown_to_body(md)
         self.assertNotIn("<script>", compiled)
-        self.assertIn("&lt;script&gt;alert('xss');&lt;/script&gt;", compiled)
+        self.assertNotIn("</script>", compiled)
+        self.assertIn("&lt;", compiled)
+        self.assertIn("&gt;", compiled)
+        m = re.search(r"<pre><code>([\s\S]*?)</code></pre>", compiled)
+        self.assertIsNotNone(m)
+        plain = html_lib.unescape(re.sub(r"<[^>]+>", "", m.group(1)))
+        self.assertEqual(plain, "<script>alert('xss');</script>")
+
+    def test_xss_payloads_escaped_inside_highlighted_strings_and_comments(self):
+        """Ensure HTML/XSS payloads inside highlighted strings or comments remain escaped."""
+        md = (
+            "```groovy\n"
+            '// <script>alert(1)</script>\n'
+            'def x = "<img src=x onerror=alert(2)>"\n'
+            "```"
+        )
+        compiled = md_engine.compile_markdown_to_body(md)
+        self.assertNotIn("<script>", compiled)
+        self.assertNotIn("<img ", compiled)
+        self.assertIn("&lt;script&gt;", compiled)
+        self.assertIn("&lt;img src=x onerror=alert(2)&gt;", compiled)
 
     def test_xss_script_tags_escaped_in_inline_code(self):
         """Ensure script tags in inline code are HTML-escaped."""
@@ -99,6 +122,34 @@ class TestSecurityDefenses(IsolatedEnvironmentTestCase):
         compiled = md_engine.compile_markdown_to_body(md)
         self.assertNotIn("<script>", compiled)
         self.assertIn("&lt;script&gt;alert(document.cookie);&lt;/script&gt;", compiled)
+
+    def test_xss_payloads_escaped_in_table_cells_and_raw_data_attribute(self):
+        """Ensure XSS payloads in table inline code and data-raw-table stay safely escaped."""
+        import html as html_lib
+        import json
+        import re
+
+        md = (
+            '| Col `<script>alert(1)</script>` | `"><img src=x onerror=alert(2)>` |\n'
+            "| --- | --- |\n"
+            '| `<script>alert(3)</script>` | a" onclick="alert(4) |\n'
+        )
+        compiled = md_engine.compile_markdown_to_body(md)
+        self.assertNotIn("<script>", compiled)
+        self.assertNotIn("<img ", compiled)
+        self.assertIn("&lt;script&gt;alert(3)&lt;/script&gt;", compiled)
+        self.assertIn("&lt;img src=x onerror=alert(2)&gt;", compiled)
+
+        m = re.search(r'data-raw-table="([^"]+)"', compiled)
+        self.assertIsNotNone(m)
+        raw_attr = m.group(1)
+        self.assertNotIn("<script>", raw_attr)
+        self.assertNotIn("<img ", raw_attr)
+        self.assertNotIn('"', raw_attr)
+        self.assertNotIn('onclick="alert(4)"', raw_attr)
+        parsed = json.loads(html_lib.unescape(raw_attr))
+        self.assertEqual(parsed["rows"][0][0], "`<script>alert(3)</script>`")
+        self.assertEqual(parsed["rows"][0][1], 'a" onclick="alert(4)')
 
     def _post_delete(self, payload: dict):
         import json

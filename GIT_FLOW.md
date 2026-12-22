@@ -184,12 +184,15 @@ sequenceDiagram
   git branch -d feature/<nombre-rama>
   ```
 
-### Fase 7: Cierre y Demostración Ejecutiva (Report)
+### Fase 7: Cierre, Demostración Ejecutiva y Comandos de Cierre (Report & Commands)
+- **Entrega Inmediata Obligatoria en la Misma Respuesta:** Tan pronto concluyan la implementación y los tests (100% verde), el agente debe entregar el reporte ejecutivo y el bloque completo de comandos Git listo para copiar y ejecutar (rama, commits semánticos, merge `--no-ff` a `develop`, push y prune).
+- **Consciencia de Revisión Humana:** El agente proporciona estos comandos sabiendo que el usuario primero probará y revisará la solución. Si todo está correcto, el usuario ejecutará el bloque; si hay errores o ajustes requeridos, no los ejecutará y solicitará correcciones al agente. Queda prohibido obligar al usuario a pedir los commits en un turno posterior.
 - Entregar al usuario un informe conciso que incluya:
   - Qué se cambió y por qué.
   - Enlaces clicables a los archivos modificados ([archivo](file:///ruta)).
   - Resultado de las pruebas automatizadas (número de tests pasados).
   - Guía rápida para verificar el cambio en la aplicación real.
+  - Bloque completo de comandos Git para cerrar el ticket.
 
 ---
 
@@ -197,7 +200,7 @@ sequenceDiagram
 
 | Rama | Tipo | Origen | Merge Hacia | Ejemplo |
 | :--- | :---: | :---: | :---: | :--- |
-| **`master`** | Permanente | N/A | N/A | Rama de producción estable. Tags: `v1.0.0` |
+| **`master`** | Permanente | N/A | N/A | Rama de producción estable. Tags: `v1.0.0`, `v1.1.0`, `v2.0.0`, `v2.1.0` |
 | **`develop`** | Permanente | `master` | `master` (vía release) | Rama de integración continua |
 | **`feature/*`** | Temporal | `develop` | `develop` | `feature/auto-reload-history` |
 | **`bugfix/*`** | Temporal | `develop` | `develop` | `bugfix/fix-ghost-doc-cleanup` |
@@ -237,20 +240,39 @@ sequenceDiagram
 
 ## 6. Procedimiento para Releases y Hotfixes
 
-### 6.1. Ciclo de Release (`release/vX.Y.Z`)
+### 6.1. Ciclo de Release (`release/vX.Y.Z`) — Bloque Independiente del Cierre de Ticket
+
+> [!IMPORTANT]
+> El bloque de comandos de **Release** siempre se entrega y ejecuta por separado del bloque de **Cierre de Ticket** (`feature/*` / `bugfix/*` → `develop`).
+
+**Criterio SemVer (`MAJOR.MINOR.PATCH`):**
+- **`PATCH`** (`X.Y.Z+1`): `fix`, `bugfix/*`, `hotfix/*`, seguridad o estabilidad sin nuevas funciones.
+- **`MINOR`** (`X.Y+1.0`): `feat`, `feature/*` retrocompatibles, mejoras de UI/UX o nuevas opciones.
+- **`MAJOR`** (`X+1.0.0`): cambios incompatibles (*breaking changes*) o reescrituras mayores.
+
+**Checklist de sincronización de versión** (validado por `test_app_version_synchronized_across_all_distribution_files`):
+1. `md2html/__init__.py` (`__version__ = "X.Y.Z"`)
+2. `install_shortcuts.ps1` (`$AppVersion = "X.Y.Z"`)
+3. `md2html/adapters/os_win32/launcher/MarkdownToHTML.cs` (`AssemblyVersion` y `AssemblyFileVersion` `"X.Y.Z.0"`)
+4. `assets/app.manifest` (`assemblyIdentity version="X.Y.Z.0"`)
+5. `CHANGELOG.md` y badge de versión en `README.md`
+
+**Secuencia oficial:**
 1. Crear rama `release/vX.Y.Z` desde `develop`.
-2. Incrementar versión y actualizar changelog en `README.md` y `AGENTS.md`.
-3. Ejecutar suite completa `python run_tests.py` y `python verify_app.py`.
-4. Mergear a `master`:
+2. Sincronizar versión en los 4 archivos de distribución, actualizar `CHANGELOG.md` y `README.md`.
+3. Ejecutar suite completa `python run_tests.py` y `python verify_app.py` (100% en verde).
+4. Mergear a `master`, etiquetar y publicar con tags:
    ```powershell
    git checkout master
    git merge --no-ff release/vX.Y.Z -m "merge: release/vX.Y.Z into master"
    git tag -a vX.Y.Z -m "Release vX.Y.Z"
+   git push origin master --follow-tags
    ```
-5. Mergear a `develop`:
+5. Sincronizar de vuelta a `develop`, publicar y limpiar rama temporal:
    ```powershell
    git checkout develop
    git merge --no-ff release/vX.Y.Z -m "merge: sync release/vX.Y.Z into develop"
+   git push origin develop
    git branch -d release/vX.Y.Z
    ```
 

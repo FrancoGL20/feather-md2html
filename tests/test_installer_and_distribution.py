@@ -7,6 +7,7 @@ path handling, exceptional cases, and system integrity.
 """
 
 import os
+import re
 import sys
 import json
 import shutil
@@ -20,6 +21,7 @@ APP_DIR = Path(__file__).resolve().parent.parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
+import md2html
 from tests.test_helpers import IsolatedEnvironmentTestCase
 
 
@@ -47,11 +49,34 @@ class TestInstallerAndDistributionIntegrity(IsolatedEnvironmentTestCase):
             APP_DIR / "md2html" / "core" / "ports.py",
             APP_DIR / "md2html" / "adapters" / "http" / "router.py",
             APP_DIR / "md2html" / "templates" / "loader.py",
+            APP_DIR / "md2html" / "adapters" / "os_win32" / "notifications.py",
+            APP_DIR / "md2html" / "adapters" / "os_win32" / "launcher" / "MarkdownToHTML.cs",
             APP_DIR / "assets" / "app_icon.ico",
+            APP_DIR / "assets" / "app_icon.png",
+            APP_DIR / "assets" / "app_icon.svg",
+            APP_DIR / "assets" / "app.manifest",
         ]
         for f in essential_files:
             self.assertTrue(f.exists(), f"El archivo esencial de distribución no existe: {f}")
             self.assertGreater(f.stat().st_size, 0, f"El archivo está vacío: {f}")
+
+    def test_app_icon_ico_is_true_multi_resolution(self):
+        """Verificar que app_icon.ico incruste los 6 tamaños nativos (16, 24, 32, 48, 64, 256)."""
+        import struct
+
+        ico_bytes = (APP_DIR / "assets" / "app_icon.ico").read_bytes()
+        reserved, ico_type, count = struct.unpack("<HHH", ico_bytes[:6])
+        self.assertEqual(reserved, 0)
+        self.assertEqual(ico_type, 1)
+        self.assertEqual(count, 6)
+        sizes = []
+        total_payload = 0
+        for i in range(count):
+            entry = struct.unpack("<BBBBHHII", ico_bytes[6 + 16 * i : 6 + 16 * (i + 1)])
+            sizes.append(entry[0] or 256)
+            total_payload += entry[6]
+        self.assertEqual(sizes, [16, 24, 32, 48, 64, 256])
+        self.assertEqual(len(ico_bytes), 6 + 16 * count + total_payload)
 
     def test_instalar_bat_structure_and_safety(self):
         """Validar directivas críticas, codificación y seguridad en instalar.bat."""
@@ -216,56 +241,206 @@ class TestShortcutsScriptExecution(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_paths_with_spaces_handling(self):
-        """Verificar manejo seguro de rutas con espacios en blanco en la instalación."""
+        """Verificar manejo seguro de rutas con espacios en blanco en la instalación aislada."""
         with tempfile.TemporaryDirectory(prefix="md2html spaces test_") as tmp_dir:
-            spaced_path = Path(tmp_dir) / "Carpeta Con Espacios De Usuario"
+            tmp_root = Path(tmp_dir)
+            spaced_path = tmp_root / "Carpeta Con Espacios De Usuario"
             spaced_path.mkdir(parents=True)
             assets_dir = spaced_path / "assets"
             assets_dir.mkdir()
             shutil.copy2(APP_DIR / "assets" / "app_icon.ico", assets_dir / "app_icon.ico")
+            mock_desktop = tmp_root / "Desktop"
+            mock_programs = tmp_root / "Programs"
 
-            # Ejecutar install_shortcuts pasando la ruta con espacios
             ps1_path = APP_DIR / "install_shortcuts.ps1"
             cmd = [
                 "powershell.exe",
                 "-NoProfile",
                 "-ExecutionPolicy", "Bypass",
                 "-File", str(ps1_path),
-                "-AppDirectory", str(spaced_path)
+                "-AppDirectory", str(spaced_path),
+                "-DesktopDir", str(mock_desktop),
+                "-ProgramsDir", str(mock_programs),
+                "-SkipRegistry",
             ]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
             self.assertEqual(res.returncode, 0, f"Error manejando rutas con espacios: {res.stderr}")
             self.assertIn("Acceso directo", res.stdout)
+            self.assertTrue((mock_desktop / "Markdown to HTML.lnk").exists())
+            self.assertTrue((mock_programs / "Markdown to HTML.lnk").exists())
+
+    @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
+    def test_native_launcher_compilation_pe_metadata_and_autostart(self):
+        """Compilar MarkdownToHTML.exe en carpeta temporal y validar metadatos PE, .lnk y autostart."""
+        from md2html.adapters.os_win32.autostart import build_autostart_command
+
+        with tempfile.TemporaryDirectory(prefix="md2html_launcher_") as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            mock_app = tmp_root / "App Dir"
+            mock_assets = mock_app / "assets"
+            mock_launcher_dir = mock_app / "md2html" / "adapters" / "os_win32" / "launcher"
+            mock_desktop = tmp_root / "Desktop"
+            mock_programs = tmp_root / "Programs"
+            mock_assets.mkdir(parents=True)
+            mock_launcher_dir.mkdir(parents=True)
+
+            shutil.copy2(APP_DIR / "assets" / "app_icon.ico", mock_assets / "app_icon.ico")
+            shutil.copy2(APP_DIR / "assets" / "app.manifest", mock_assets / "app.manifest")
+            shutil.copy2(
+                APP_DIR / "md2html" / "adapters" / "os_win32" / "launcher" / "MarkdownToHTML.cs",
+                mock_launcher_dir / "MarkdownToHTML.cs",
+            )
+
+            ps1_path = APP_DIR / "install_shortcuts.ps1"
+            cmd = [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy", "Bypass",
+                "-File", str(ps1_path),
+                "-AppDirectory", str(mock_app),
+                "-DesktopDir", str(mock_desktop),
+                "-ProgramsDir", str(mock_programs),
+                "-SkipRegistry",
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            self.assertEqual(res.returncode, 0, f"Fallo compilando lanzador: {res.stderr}\n{res.stdout}")
+
+            exe_path = mock_app / "MarkdownToHTML.exe"
+            self.assertTrue(exe_path.is_file(), "MarkdownToHTML.exe debe compilarse en el directorio destino")
+
+            # Verify PE FileVersionInfo metadata
+            ps_meta = (
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+                f"$vi = (Get-Item '{exe_path}').VersionInfo; "
+                "@{ desc=$vi.FileDescription; prod=$vi.ProductName; company=$vi.CompanyName; ver=$vi.FileVersion } | ConvertTo-Json -Compress"
+            )
+            res_meta = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", ps_meta],
+                capture_output=True, text=True, encoding="utf-8", timeout=10,
+            )
+            self.assertEqual(res_meta.returncode, 0, res_meta.stderr)
+            meta = json.loads(res_meta.stdout)
+            self.assertEqual(meta["desc"], "Markdown to HTML")
+            self.assertEqual(meta["prod"], "Markdown to HTML")
+            self.assertEqual(meta["company"], "Francisco Gutiérrez")
+            self.assertEqual(meta["ver"], f"{md2html.__version__}.0")
+
+            # Verify desktop shortcut targets MarkdownToHTML.exe
+            lnk = mock_desktop / "Markdown to HTML.lnk"
+            res_lnk = subprocess.run(
+                [
+                    "powershell.exe", "-NoProfile", "-Command",
+                    f"(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}').TargetPath",
+                ],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(Path(res_lnk.stdout.strip()).resolve(), exe_path.resolve())
+
+            # Verify autostart command prefers MarkdownToHTML.exe --tray
+            auto_cmd = build_autostart_command(mock_app)
+            self.assertEqual(auto_cmd, f'"{exe_path.resolve()}" --tray')
+
+    def test_app_version_synchronized_across_all_distribution_files(self):
+        """Ensure SemVer version matches across package, installer, launcher, manifest, and changelog."""
+        ver = md2html.__version__
+        self.assertRegex(ver, r"^\d+\.\d+\.\d+$")
+
+        ps1_text = (APP_DIR / "install_shortcuts.ps1").read_text(encoding="utf-8")
+        self.assertIn(f'$AppVersion = "{ver}"', ps1_text)
+
+        cs_text = (
+            APP_DIR / "md2html" / "adapters" / "os_win32" / "launcher" / "MarkdownToHTML.cs"
+        ).read_text(encoding="utf-8")
+        self.assertIn(f'[assembly: AssemblyVersion("{ver}.0")]', cs_text)
+        self.assertIn(f'[assembly: AssemblyFileVersion("{ver}.0")]', cs_text)
+
+        manifest_text = (APP_DIR / "assets" / "app.manifest").read_text(encoding="utf-8")
+        self.assertIn(f'version="{ver}.0"', manifest_text)
+
+        changelog_path = APP_DIR / "CHANGELOG.md"
+        self.assertTrue(changelog_path.is_file(), "CHANGELOG.md debe existir en la raíz")
+        changelog_text = changelog_path.read_text(encoding="utf-8")
+        self.assertIn(f"## [{ver}]", changelog_text)
+
+    @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
+    def test_install_shortcuts_preserves_config_and_existing_lnk_hotkey(self):
+        """Verificar que install_shortcuts.ps1 preserve el atajo .lnk desde config.json tras estampar AUMID."""
+        with tempfile.TemporaryDirectory(prefix="md2html_hk_") as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            mock_app = tmp_root / "App"
+            mock_assets = mock_app / "assets"
+            mock_desktop = tmp_root / "Desktop"
+            mock_programs = tmp_root / "Programs"
+            mock_assets.mkdir(parents=True)
+            shutil.copy2(APP_DIR / "assets" / "app_icon.ico", mock_assets / "app_icon.ico")
+            (mock_app / "config.json").write_text(
+                json.dumps(
+                    {
+                        "shortcut_lnk_hotkey_enabled": True,
+                        "hotkey_open_app": "Ctrl+Alt+M",
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            ps1_path = APP_DIR / "install_shortcuts.ps1"
+            cmd = [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy", "Bypass",
+                "-File", str(ps1_path),
+                "-AppDirectory", str(mock_app),
+                "-DesktopDir", str(mock_desktop),
+                "-ProgramsDir", str(mock_programs),
+                "-SkipRegistry",
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+            self.assertEqual(res.returncode, 0, f"Fallo instalando accesos directos: {res.stderr}\n{res.stdout}")
+
+            for lnk in (
+                mock_desktop / "Markdown to HTML.lnk",
+                mock_programs / "Markdown to HTML.lnk",
+            ):
+                res_hk = subprocess.run(
+                    [
+                        "powershell.exe", "-NoProfile", "-Command",
+                        f"(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}').Hotkey",
+                    ],
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(
+                    res_hk.stdout.strip().lower(),
+                    "alt+ctrl+m",
+                    f"El acceso directo {lnk.name} perdió el atajo Ctrl+Alt+M (obtenido: {res_hk.stdout!r})",
+                )
 
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_uninstall_is_idempotent(self):
-        """Asegurar que ejecutar uninstall múltiples veces consecutivas no lance error."""
-        ps1_path = APP_DIR / "install_shortcuts.ps1"
-        cmd = [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy", "Bypass",
-            "-File", str(ps1_path),
-            "-Uninstall"
-        ]
-        # Primera ejecución
-        res1 = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-        self.assertEqual(res1.returncode, 0)
+        """Asegurar que ejecutar uninstall múltiples veces consecutivas en dirs aislados no lance error."""
+        with tempfile.TemporaryDirectory(prefix="md2html_uninst_") as tmp_dir:
+            tmp_root = Path(tmp_dir)
+            mock_desktop = tmp_root / "Desktop"
+            mock_programs = tmp_root / "Programs"
+            mock_desktop.mkdir()
+            mock_programs.mkdir()
 
-        # Segunda ejecución (idempotente)
-        res2 = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-        self.assertEqual(res2.returncode, 0)
-        self.assertIn("No se encontraron accesos directos previos para eliminar", res2.stdout)
+            ps1_path = APP_DIR / "install_shortcuts.ps1"
+            cmd = [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy", "Bypass",
+                "-File", str(ps1_path),
+                "-DesktopDir", str(mock_desktop),
+                "-ProgramsDir", str(mock_programs),
+                "-SkipRegistry",
+                "-Uninstall",
+            ]
+            res1 = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(res1.returncode, 0)
 
-        # Reinstalar para restaurar el entorno del usuario
-        cmd_reinstall = [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy", "Bypass",
-            "-File", str(ps1_path),
-            "-AppDirectory", str(APP_DIR)
-        ]
-        subprocess.run(cmd_reinstall, capture_output=True, text=True, timeout=10)
+            res2 = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(res2.returncode, 0)
+            self.assertIn("No se encontraron accesos directos previos para eliminar", res2.stdout)
 
 
 if __name__ == "__main__":

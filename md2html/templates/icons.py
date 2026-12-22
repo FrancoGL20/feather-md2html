@@ -33,6 +33,13 @@ ICON_COPY = (
     '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>'
 )
 
+ICON_WRAP = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="9 10 4 15 9 20"></polyline>'
+    '<path d="M20 4v7a4 4 0 0 1-4 4H4"></path></svg>'
+)
+
 ICON_SEARCH = (
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
@@ -55,6 +62,140 @@ ICON_CODE = (
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     '<polyline points="16 18 22 12 16 6"></polyline>'
     '<polyline points="8 6 2 12 8 18"></polyline></svg>'
+)
+
+ICON_EXPORT = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>'
+    '<polyline points="7 10 12 15 17 10"></polyline>'
+    '<line x1="12" y1="15" x2="12" y2="3"></line></svg>'
+)
+
+ICON_EXTERNAL = (
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>'
+    '<polyline points="15 3 21 3 21 9"></polyline>'
+    '<line x1="10" y1="14" x2="21" y2="3"></line></svg>'
+)
+
+ICON_CHEVRON_DOWN = (
+    '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="6 9 12 15 18 9"></polyline></svg>'
+)
+
+ICON_TOC = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<line x1="8" y1="6" x2="21" y2="6"></line>'
+    '<line x1="8" y1="12" x2="21" y2="12"></line>'
+    '<line x1="8" y1="18" x2="21" y2="18"></line>'
+    '<line x1="3" y1="6" x2="3.01" y2="6"></line>'
+    '<line x1="3" y1="12" x2="3.01" y2="12"></line>'
+    '<line x1="3" y1="18" x2="3.01" y2="18"></line></svg>'
+)
+
+ICON_TOC_HIDE = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>'
+    '<line x1="15" y1="3" x2="15" y2="21"></line>'
+    '<polyline points="9 9 12 12 9 15"></polyline></svg>'
+)
+
+ICON_TOC_PIN = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>'
+    '<line x1="15" y1="3" x2="15" y2="21"></line>'
+    '<polyline points="11 9 8 12 11 15"></polyline></svg>'
+)
+
+ICON_FONT_SIZE = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="4 7 4 4 20 4 20 7"></polyline>'
+    '<line x1="9" y1="20" x2="15" y2="20"></line>'
+    '<line x1="12" y1="4" x2="12" y2="20"></line></svg>'
+)
+
+ICON_WIDE_MODE = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="7 8 3 12 7 16"></polyline>'
+    '<polyline points="17 8 21 12 17 16"></polyline>'
+    '<line x1="3" y1="12" x2="21" y2="12"></line></svg>'
+)
+
+ICON_TABLE = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>'
+    '<line x1="3" y1="9" x2="21" y2="9"></line>'
+    '<line x1="3" y1="15" x2="21" y2="15"></line>'
+    '<line x1="9" y1="9" x2="9" y2="21"></line></svg>'
+)
+
+ICON_LIST = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<line x1="8" y1="6" x2="21" y2="6"></line>'
+    '<line x1="8" y1="12" x2="21" y2="12"></line>'
+    '<line x1="8" y1="18" x2="21" y2="18"></line>'
+    '<line x1="3" y1="6" x2="3.01" y2="6"></line>'
+    '<line x1="3" y1="12" x2="3.01" y2="12"></line>'
+    '<line x1="3" y1="18" x2="3.01" y2="18"></line></svg>'
+)
+
+ICON_LIST_ORDERED = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<line x1="10" y1="6" x2="21" y2="6"></line>'
+    '<line x1="10" y1="12" x2="21" y2="12"></line>'
+    '<line x1="10" y1="18" x2="21" y2="18"></line>'
+    '<path d="M4 6h1v4"></path>'
+    '<path d="M4 10h2"></path>'
+    '<path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"></path></svg>'
+)
+
+ICON_TAG = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>'
+    '<line x1="7" y1="7" x2="7.01" y2="7"></line></svg>'
+)
+
+ICON_SETTINGS = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<circle cx="12" cy="12" r="3"></circle>'
+    '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 '
+    '1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83'
+    'l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9'
+    'a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9'
+    'a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06'
+    'a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09'
+    'a1.65 1.65 0 0 0-1.51 1z"></path></svg>'
+)
+
+ICON_SYNC = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="17 1 21 5 17 9"></polyline>'
+    '<path d="M3 11V9a4 4 0 0 1 4-4h14"></path>'
+    '<polyline points="7 23 3 19 7 15"></polyline>'
+    '<path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>'
+)
+
+ICON_FIT_WIDTH = (
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<polyline points="15 3 21 3 21 9"></polyline>'
+    '<polyline points="9 21 3 21 3 15"></polyline>'
+    '<line x1="21" y1="3" x2="14" y2="10"></line>'
+    '<line x1="3" y1="21" x2="10" y2="14"></line></svg>'
 )
 
 ALERT_ICONS: Dict[str, str] = {

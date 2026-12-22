@@ -1,53 +1,95 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es"{html_class_attr} data-font-size="{font_size}" data-default-font-size="{font_size}" data-default-wide="{default_wide}" data-default-toc-hidden="{default_toc_hidden}" data-default-table-view="{default_table_view}" data-default-table-list-headers="{default_table_list_headers}" data-default-elements-sync="{default_elements_sync}" data-default-table-list-style="{default_table_list_style}" data-default-code-wrap="{default_code_wrap}" data-default-mermaid-show-source="{default_mermaid_show_source}" data-default-mermaid-fit="{default_mermaid_fit}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{title}</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f97316' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'></path><polyline points='14 2 14 8 20 8'></polyline></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b93c9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'></path><polyline points='14 2 14 8 20 8'></polyline></svg>">
   <style>
 {styles}
   </style>
 </head>
 <body>
-  <div class="container">
-    <!-- Cross-Document Navigation Bar -->
-    <nav class="top-nav-bar" aria-label="Navegación de biblioteca">
+  <!-- Cross-Document Navigation Bar (Option 1 Sticky Topbar) -->
+  <nav class="top-nav-bar" aria-hidden="true">
+    <div class="top-nav-inner">
       <div class="nav-links-group">
         <a href="./index.html" class="nav-pill-btn" title="Ir al catálogo de todos los archivos generados">
           {icon_folder}
-          <span>Índice de Documentos</span>
+          <span class="ui-text" data-ui-text="Índice de Documentos"></span>
         </a>
         <a href="./latest.html" class="nav-pill-btn" title="Ir a la página más nueva creada">
           {icon_bolt}
-          <span>Más Reciente</span>
+          <span class="ui-text" data-ui-text="Más Reciente"></span>
         </a>
       </div>
-      <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
-        <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-        <span>Tema</span>
-      </button>
-    </nav>
+      <div class="nav-actions-group">
+        {toc_toggle}
+        <div class="doc-settings-wrapper">
+          <button type="button" class="theme-toggle-btn doc-settings-btn" id="doc-settings-btn" onclick="toggleDocSettingsMenu(event)" aria-expanded="false" aria-controls="doc-settings-menu" title="Configuración de lectura y bloques">
+            {icon_settings}
+            <span class="ui-text" data-ui-text="Configuración"></span>
+            {icon_chevron_down}
+          </button>
+          <div class="doc-settings-menu" id="doc-settings-menu" role="dialog" aria-label="Configuración del documento">
+            <div class="doc-settings-section" id="doc-settings-reading">
+              <div class="doc-settings-section-header">
+                <span class="ui-text" data-ui-text="Lectura"></span>
+                <span class="doc-settings-badge ui-text" id="font-size-label" data-ui-text="Texto: {font_size_label}"></span>
+              </div>
+              <div class="doc-settings-row doc-settings-row-stack">
+                <span class="doc-settings-label ui-text" data-ui-text="Tamaño de texto"></span>
+                <div class="doc-seg-group" id="font-size-control" role="group" aria-label="Tamaño de texto">
+                  <button type="button" class="doc-seg-btn" data-size="xs" onclick="setFontSize('xs')" title="Muy chico"><span class="ui-text" data-ui-text="XS"></span></button>
+                  <button type="button" class="doc-seg-btn" data-size="sm" onclick="setFontSize('sm')" title="Chico"><span class="ui-text" data-ui-text="S"></span></button>
+                  <button type="button" class="doc-seg-btn" data-size="md" onclick="setFontSize('md')" title="Mediano"><span class="ui-text" data-ui-text="M"></span></button>
+                  <button type="button" class="doc-seg-btn" data-size="lg" onclick="setFontSize('lg')" title="Grande"><span class="ui-text" data-ui-text="L"></span></button>
+                  <button type="button" class="doc-seg-btn" data-size="xl" onclick="setFontSize('xl')" title="Muy grande"><span class="ui-text" data-ui-text="XL"></span></button>
+                </div>
+              </div>
+              <div class="doc-settings-row">
+                <span class="doc-settings-label ui-text" data-ui-text="Ancho completo"></span>
+                <button type="button" class="doc-toggle-pill{wide_active_cls}" id="wide-mode-btn" onclick="toggleWideMode()" aria-pressed="{wide_aria_pressed}" title="{wide_title}">
+                  {icon_wide_mode}
+                  <span class="ui-text" data-ui-text="Ancho"></span>
+                </button>
+              </div>
+            </div>
+            {table_settings_section}
+            {code_settings_section}
+            {mermaid_settings_section}
+          </div>
+        </div>
+        <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
+          <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+          <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          <span class="ui-text" data-ui-text="Tema"></span>
+        </button>
+      </div>
+    </div>
+  </nav>
 
-    <header>
-      <h1>{header_title} {header_badge}</h1>
+  <div class="container doc-grid">
+    <header class="doc-header">
+      <h1{header_title_id}>{header_title} {header_badge}</h1>
       {header_subtitle}
-      <div class="header-meta">
-        <span>⏱️ {reading_time}</span>
-        <span>📝 {word_count} palabras</span>
-        <span>📅 Generado el {generated_date}</span>
+      <div class="header-meta" aria-hidden="true">
+        <span class="ui-text" data-ui-text="{reading_time}"></span>
+        <span class="ui-text" data-ui-text="·"></span>
+        <span class="ui-text" data-ui-text="{word_count} palabras"></span>
+        <span class="ui-text" data-ui-text="·"></span>
+        <span class="ui-text" data-ui-text="Generado el {generated_date}"></span>
       </div>
     </header>
 
-    <main>
 {toc_content}
+
+    <main class="doc-body">
 {body_content}
     </main>
 
-    <footer>
-      <span>Biblioteca Markdown HTML</span>
-      <span>{footer_date}</span>
+    <footer aria-hidden="true">
+      <span class="ui-text" data-ui-text="Generado el {footer_date}"></span>
     </footer>
   </div>
 
@@ -75,19 +117,634 @@
     }}
     initTheme();
 
-    function copyCode(btn) {{
-      const code = btn.closest('.code-block').querySelector('pre code').innerText;
-      navigator.clipboard.writeText(code).then(() => {{
-        const orig = btn.innerHTML;
-        btn.classList.add('copied');
-        btn.innerHTML = '✓ Copiado';
-        setTimeout(() => {{
-          btn.innerHTML = orig;
-          btn.classList.remove('copied');
-        }}, 2000);
+    function measureLeadingIndentCols(text, tabSize) {{
+      if (!text || !text.trim()) return {{ cols: 0, mixedAfterTab: false }};
+      let cols = 0;
+      let seenTab = false;
+      let mixedAfterTab = false;
+      for (let i = 0; i < text.length; i++) {{
+        const ch = text[i];
+        if (ch === '\t') {{
+          seenTab = true;
+          cols += tabSize - (cols % tabSize);
+        }} else if (ch === ' ') {{
+          if (seenTab) mixedAfterTab = true;
+          cols += 1;
+        }} else {{
+          break;
+        }}
+      }}
+      return {{ cols, mixedAfterTab }};
+    }}
+
+    function getCodeLineText(lineEl) {{
+      if (!lineEl) return '';
+      let out = '';
+      const walk = (node) => {{
+        if (node.nodeType === Node.TEXT_NODE) {{
+          out += node.nodeValue || '';
+          return;
+        }}
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        if (node.classList.contains('ui-text')) {{
+          out += node.dataset.uiText || '';
+          return;
+        }}
+        for (let c = node.firstChild; c; c = c.nextSibling) {{
+          walk(c);
+        }}
+      }};
+      walk(lineEl);
+      return out;
+    }}
+
+    function isolateMixedIndentBox(container, totalCols) {{
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+      const firstNode = walker.nextNode();
+      if (firstNode) {{
+        const val = firstNode.nodeValue || '';
+        const m = val.match(/^([ \t]+)/);
+        if (!m) return;
+        const ws = m[1];
+        const rest = val.slice(ws.length);
+        const box = document.createElement('span');
+        box.className = 'code-indent-box';
+        box.style.width = totalCols + 'ch';
+        box.textContent = ws;
+        const parent = firstNode.parentNode;
+        parent.insertBefore(box, firstNode);
+        if (rest) {{
+          firstNode.nodeValue = rest;
+        }} else {{
+          parent.removeChild(firstNode);
+        }}
+        return;
+      }}
+
+      const firstUi = container.querySelector('.ui-text');
+      if (!firstUi) return;
+      const val = firstUi.dataset.uiText || '';
+      const m = val.match(/^([ \t]+)/);
+      if (!m) return;
+      const ws = m[1];
+      const rest = val.slice(ws.length);
+      const box = document.createElement('span');
+      box.className = 'code-indent-box ui-text';
+      box.style.width = totalCols + 'ch';
+      box.dataset.uiText = ws;
+      const parent = firstUi.parentNode;
+      parent.insertBefore(box, firstUi);
+      if (rest) {{
+        firstUi.dataset.uiText = rest;
+      }} else {{
+        parent.removeChild(firstUi);
+      }}
+    }}
+
+    function extractSelectedCodeLines(pre, range) {{
+      const lineEls = Array.from(pre.querySelectorAll('.code-line'));
+      if (lineEls.length === 0) return null;
+
+      const picked = [];
+      let endsWithTrailingNewline = false;
+
+      for (let i = 0; i < lineEls.length; i++) {{
+        const lineEl = lineEls[i];
+        if (!range.intersectsNode(lineEl)) continue;
+
+        const lineRange = document.createRange();
+        lineRange.selectNodeContents(lineEl);
+
+        const cmpStart = range.compareBoundaryPoints(Range.START_TO_START, lineRange);
+        const cmpEnd = range.compareBoundaryPoints(Range.END_TO_END, lineRange);
+
+        if (cmpStart > 0) {{
+          lineRange.setStart(range.startContainer, range.startOffset);
+        }}
+        if (cmpEnd < 0) {{
+          lineRange.setEnd(range.endContainer, range.endOffset);
+        }}
+
+        if (cmpEnd < 0 && lineRange.collapsed && picked.length > 0) {{
+          endsWithTrailingNewline = true;
+          break;
+        }}
+
+        picked.push(lineRange.toString());
+      }}
+
+      if (picked.length === 0) return null;
+      return picked.join('\n') + (endsWithTrailingNewline ? '\n' : '');
+    }}
+
+    function initCodeBlocks() {{
+      document.querySelectorAll('.code-block pre code').forEach(code => {{
+        if (!code.querySelector('.code-line')) {{
+          const lines = code.innerHTML.split('\n');
+          code.innerHTML = lines.map(line =>
+            line === ''
+              ? '<span class="code-line"></span>'
+              : `<span class="code-line"><span class="code-text">${{line}}</span></span>`
+          ).join('');
+        }}
+
+        code.querySelectorAll('.code-line').forEach(lineEl => {{
+          const lineText = lineEl.querySelector('.ui-text') ? getCodeLineText(lineEl) : (lineEl.textContent || '');
+          const info = measureLeadingIndentCols(lineText, 4);
+          if (info.cols > 0) {{
+            lineEl.style.setProperty('--indent-cols', String(info.cols));
+            lineEl.setAttribute('data-indented', '1');
+            if (info.mixedAfterTab) {{
+              const ct = lineEl.querySelector('.code-text');
+              if (ct) isolateMixedIndentBox(ct, info.cols);
+            }}
+          }} else {{
+            lineEl.style.setProperty('--indent-cols', '0');
+            lineEl.setAttribute('data-indented', '0');
+          }}
+        }});
+      }});
+
+      document.querySelectorAll('.code-block pre').forEach(pre => {{
+        if (pre.dataset.copyBound) return;
+        pre.dataset.copyBound = '1';
+        pre.addEventListener('copy', (e) => {{
+          const sel = window.getSelection();
+          if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+          const range = sel.getRangeAt(0);
+          if (!pre.contains(range.commonAncestorContainer)) return;
+
+          const finalText = extractSelectedCodeLines(pre, range);
+          if (finalText !== null && e.clipboardData) {{
+            e.clipboardData.setData('text/plain', finalText);
+            e.preventDefault();
+          }}
+        }});
       }});
     }}
+    initCodeBlocks();
+
+    function toggleCodeWrap(btn) {{
+      const block = btn.closest('.code-block');
+      const isNoWrap = block.classList.toggle('no-wrap');
+      if (isNoWrap) {{
+        btn.classList.remove('active');
+        btn.title = 'Activar ajuste de línea';
+      }} else {{
+        btn.classList.add('active');
+        btn.title = 'Desactivar ajuste de línea';
+      }}
+    }}
+
+    function copyCode(btn) {{
+      const codeBlock = btn.closest('.code-block');
+      const lines = codeBlock.querySelectorAll('.code-line');
+      let text = '';
+      if (lines.length > 0) {{
+        text = Array.from(lines).map(l => (l.querySelector('.ui-text') ? getCodeLineText(l) : l.textContent)).join('\n');
+      }} else {{
+        const codeEl = codeBlock.querySelector('pre code');
+        text = codeEl && codeEl.querySelector('.ui-text') ? getCodeLineText(codeEl) : (codeEl ? codeEl.textContent : '');
+      }}
+      navigator.clipboard.writeText(text).then(() => {{
+        const label = btn.querySelector('.ui-text');
+        if (label) {{
+          const origText = label.dataset.uiText || 'Copiar';
+          btn.classList.add('copied');
+          label.dataset.uiText = '✓ Copiado';
+          setTimeout(() => {{
+            label.dataset.uiText = origText;
+            btn.classList.remove('copied');
+          }}, 2000);
+        }} else {{
+          const orig = btn.innerHTML;
+          btn.classList.add('copied');
+          btn.innerHTML = '✓ Copiado';
+          setTimeout(() => {{
+            btn.innerHTML = orig;
+            btn.classList.remove('copied');
+          }}, 2000);
+        }}
+      }});
+    }}
+
+    function setLineCodeReadability(container, makeReadable) {{
+      if (!container) return;
+      if (makeReadable) {{
+        container.querySelectorAll('.ui-text').forEach(span => {{
+          const val = span.dataset.uiText || '';
+          const keepSpan = span.classList.contains('code-indent-box') ||
+            Array.from(span.classList).some(c => c.startsWith('tok-'));
+          if (keepSpan) {{
+            span.classList.remove('ui-text');
+            span.textContent = val;
+            delete span.dataset.uiText;
+          }} else {{
+            span.replaceWith(document.createTextNode(val));
+          }}
+        }});
+        container.normalize();
+        return;
+      }}
+      Array.from(container.childNodes).forEach(node => {{
+        if (node.nodeType === Node.TEXT_NODE) {{
+          const val = node.nodeValue || '';
+          if (!val) return;
+          const s = document.createElement('span');
+          s.className = 'ui-text';
+          s.dataset.uiText = val;
+          node.replaceWith(s);
+        }} else if (node.nodeType === Node.ELEMENT_NODE) {{
+          if (node.classList.contains('ui-text')) return;
+          if (node.children.length === 0) {{
+            const val = node.textContent || '';
+            if (val) {{
+              node.dataset.uiText = val;
+              node.textContent = '';
+              node.classList.add('ui-text');
+            }}
+          }} else {{
+            setLineCodeReadability(node, false);
+          }}
+        }}
+      }});
+    }}
+
+    function toggleCodeReadAloud() {{
+      const btn = document.getElementById('code-read-btn');
+      if (!btn) return;
+      const makeReadable = !btn.classList.contains('active');
+      document.querySelectorAll('.code-block').forEach(block => {{
+        const pre = block.querySelector('pre');
+        if (!pre) return;
+        if (makeReadable) {{
+          pre.removeAttribute('aria-hidden');
+        }} else {{
+          pre.setAttribute('aria-hidden', 'true');
+        }}
+        const lines = pre.querySelectorAll('.code-line');
+        if (lines.length > 0) {{
+          lines.forEach(lineEl => {{
+            setLineCodeReadability(lineEl.querySelector('.code-text') || lineEl, makeReadable);
+          }});
+        }} else {{
+          const codeEl = pre.querySelector('code');
+          if (codeEl) setLineCodeReadability(codeEl, makeReadable);
+        }}
+      }});
+      btn.classList.toggle('active', makeReadable);
+      const label = btn.querySelector('.ui-text');
+      if (label) {{
+        label.dataset.uiText = makeReadable ? 'Código: Legible' : 'Código: Omitido';
+      }}
+    }}
+
+    function getDocStorageKey(prefix) {{
+      return prefix + ':' + (window.location.pathname || 'doc');
+    }}
+
+    const FONT_SIZE_LABELS = {{ xs: 'XS', sm: 'S', md: 'M', lg: 'L', xl: 'XL' }};
+
+    function applyFontSize(size, persist) {{
+      const valid = Object.prototype.hasOwnProperty.call(FONT_SIZE_LABELS, size) ? size : 'md';
+      document.documentElement.setAttribute('data-font-size', valid);
+      const label = document.getElementById('font-size-label');
+      if (label) {{
+        label.dataset.uiText = 'Texto: ' + FONT_SIZE_LABELS[valid];
+      }}
+      document.querySelectorAll('#font-size-control .doc-seg-btn').forEach(opt => {{
+        const active = opt.dataset.size === valid;
+        opt.classList.toggle('active', active);
+        opt.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }});
+      if (persist) {{
+        try {{
+          localStorage.setItem(getDocStorageKey('apple-md-font-size'), valid);
+        }} catch (e) {{}}
+      }}
+    }}
+
+    function initFontSize() {{
+      const fallback = document.documentElement.dataset.defaultFontSize || 'md';
+      let saved = '';
+      try {{
+        saved = localStorage.getItem(getDocStorageKey('apple-md-font-size')) || '';
+      }} catch (e) {{}}
+      applyFontSize(saved || fallback, false);
+    }}
+
+    function closeDocSettingsMenu() {{
+      const menu = document.getElementById('doc-settings-menu');
+      const btn = document.getElementById('doc-settings-btn');
+      if (menu) menu.classList.remove('show');
+      if (btn) {{
+        btn.classList.remove('active');
+        btn.setAttribute('aria-expanded', 'false');
+      }}
+    }}
+
+    function toggleDocSettingsMenu(event) {{
+      if (event) {{
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      const menu = document.getElementById('doc-settings-menu');
+      const btn = document.getElementById('doc-settings-btn');
+      if (!menu || !btn) return;
+      const isOpen = menu.classList.toggle('show');
+      btn.classList.toggle('active', isOpen);
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    }}
+
+    function setFontSize(size) {{
+      applyFontSize(size, true);
+    }}
+
+    document.addEventListener('click', (e) => {{
+      const wrapper = document.querySelector('.doc-settings-wrapper');
+      if (wrapper && !wrapper.contains(e.target)) {{
+        closeDocSettingsMenu();
+      }}
+    }});
+
+    document.addEventListener('keydown', (e) => {{
+      if (e.key === 'Escape') {{
+        closeDocSettingsMenu();
+        if (typeof closeFloatingToc === 'function') {{
+          closeFloatingToc();
+        }}
+      }}
+    }});
+
+    initFontSize();
+
+    function applyWideMode(enabled, persist) {{
+      const isWide = !!enabled;
+      document.documentElement.classList.toggle('wide-mode', isWide);
+      const btn = document.getElementById('wide-mode-btn');
+      if (btn) {{
+        btn.classList.toggle('active', isWide);
+        btn.setAttribute('aria-pressed', isWide ? 'true' : 'false');
+        btn.title = isWide ? 'Volver al ancho estándar' : 'Activar ancho completo';
+      }}
+      if (persist) {{
+        try {{
+          localStorage.setItem(getDocStorageKey('apple-md-wide-mode'), isWide ? '1' : '0');
+        }} catch (e) {{}}
+      }}
+    }}
+
+    function initWideMode() {{
+      const fallback = document.documentElement.dataset.defaultWide === 'true';
+      let saved = null;
+      try {{
+        saved = localStorage.getItem(getDocStorageKey('apple-md-wide-mode'));
+      }} catch (e) {{}}
+      if (saved === '1') {{
+        applyWideMode(true, false);
+      }} else if (saved === '0') {{
+        applyWideMode(false, false);
+      }} else {{
+        applyWideMode(fallback, false);
+      }}
+    }}
+
+    function toggleWideMode() {{
+      const currentlyWide = document.documentElement.classList.contains('wide-mode');
+      applyWideMode(!currentlyWide, true);
+    }}
+
+    initWideMode();
+
+    let _tocFloatHideTimer = null;
+
+    function closeFloatingToc() {{
+      if (_tocFloatHideTimer) {{
+        clearTimeout(_tocFloatHideTimer);
+        _tocFloatHideTimer = null;
+      }}
+      const tocRail = document.getElementById('toc-rail');
+      const minimap = document.getElementById('toc-minimap');
+      if (tocRail) tocRail.classList.remove('toc-floating-open');
+      if (minimap) minimap.classList.remove('floating-active');
+    }}
+
+    function scrollActiveTocIntoView() {{
+      const tocRail = document.getElementById('toc-rail');
+      if (!tocRail || tocRail.clientHeight <= 0) return;
+      const activeLink = tocRail.querySelector('.toc-nav a.active');
+      if (!activeLink) return;
+      const railRect = tocRail.getBoundingClientRect();
+      const linkRect = activeLink.getBoundingClientRect();
+      if (linkRect.top < railRect.top + 16 || linkRect.bottom > railRect.bottom - 16) {{
+        const delta = linkRect.top - railRect.top - tocRail.clientHeight * 0.35;
+        tocRail.scrollBy({{ top: delta, behavior: 'auto' }});
+      }}
+    }}
+
+    function applyTocVisibility(shouldHide, persist) {{
+      const root = document.documentElement;
+      const hide = !!shouldHide;
+      root.classList.toggle('toc-hidden', hide);
+      closeFloatingToc();
+
+      const btn = document.getElementById('toc-toggle-btn');
+      if (btn) {{
+        btn.classList.toggle('active', !hide);
+        btn.setAttribute('aria-pressed', hide ? 'false' : 'true');
+        btn.title = hide
+          ? 'Mostrar índice de contenido'
+          : 'Ocultar índice de contenido';
+      }}
+      if (persist) {{
+        try {{
+          localStorage.setItem(getDocStorageKey('apple-md-toc-hidden'), hide ? '1' : '0');
+        }} catch (e) {{}}
+      }}
+    }}
+
+    function initTocVisibility() {{
+      if (!document.getElementById('toc-rail')) return;
+      const fallback = document.documentElement.dataset.defaultTocHidden === 'true';
+      let saved = null;
+      try {{
+        saved = localStorage.getItem(getDocStorageKey('apple-md-toc-hidden'));
+      }} catch (e) {{}}
+      if (saved === '1') {{
+        applyTocVisibility(true, false);
+      }} else if (saved === '0') {{
+        applyTocVisibility(false, false);
+      }} else {{
+        applyTocVisibility(fallback, false);
+      }}
+    }}
+
+    function toggleTocVisibility(forceVisible, event) {{
+      if (event) {{
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      const currentlyHidden = document.documentElement.classList.contains('toc-hidden');
+      const shouldHide = typeof forceVisible === 'boolean' ? !forceVisible : !currentlyHidden;
+      applyTocVisibility(shouldHide, true);
+    }}
+
+    function initTocFloatingHover() {{
+      const tocRail = document.getElementById('toc-rail');
+      const minimap = document.getElementById('toc-minimap');
+      if (!tocRail || !minimap) return;
+
+      const items = Array.from(tocRail.querySelectorAll('.toc-nav li'));
+      if (items.length === 0) return;
+
+      minimap.innerHTML = '';
+      if (items.length > 40) {{
+        minimap.classList.add('compact');
+      }}
+      items.forEach(li => {{
+        let depth = 0;
+        if (li.classList.contains('toc-sub')) {{
+          depth = 1;
+          for (let d = 2; d <= 5; d++) {{
+            if (li.classList.contains('toc-sub-' + d)) {{
+              depth = d;
+              break;
+            }}
+          }}
+        }}
+        const tick = document.createElement('span');
+        tick.className = 'toc-tick';
+        tick.setAttribute('data-depth', String(depth));
+        minimap.appendChild(tick);
+      }});
+
+      const openFloating = () => {{
+        if (!document.documentElement.classList.contains('toc-hidden')) return;
+        if (window.innerWidth <= 1040) return;
+        if (_tocFloatHideTimer) {{
+          clearTimeout(_tocFloatHideTimer);
+          _tocFloatHideTimer = null;
+        }}
+        tocRail.classList.add('toc-floating-open');
+        minimap.classList.add('floating-active');
+        scrollActiveTocIntoView();
+      }};
+
+      const scheduleClose = () => {{
+        if (_tocFloatHideTimer) clearTimeout(_tocFloatHideTimer);
+        _tocFloatHideTimer = setTimeout(closeFloatingToc, 180);
+      }};
+
+      minimap.addEventListener('mouseenter', openFloating);
+      minimap.addEventListener('focus', openFloating);
+      minimap.addEventListener('click', (e) => {{
+        e.stopPropagation();
+        openFloating();
+      }});
+      minimap.addEventListener('mouseleave', scheduleClose);
+
+      tocRail.addEventListener('mouseenter', () => {{
+        if (document.documentElement.classList.contains('toc-hidden') && _tocFloatHideTimer) {{
+          clearTimeout(_tocFloatHideTimer);
+          _tocFloatHideTimer = null;
+        }}
+      }});
+      tocRail.addEventListener('mouseleave', () => {{
+        if (document.documentElement.classList.contains('toc-hidden')) {{
+          scheduleClose();
+        }}
+      }});
+
+      document.addEventListener('click', (e) => {{
+        if (!tocRail.classList.contains('toc-floating-open')) return;
+        if (!tocRail.contains(e.target) && !minimap.contains(e.target)) {{
+          closeFloatingToc();
+        }}
+      }});
+    }}
+
+    initTocVisibility();
+    initTocFloatingHover();
+
+    function initTocScrollSpy() {{
+      const links = Array.from(document.querySelectorAll('.toc-rail .toc-nav a'));
+      if (links.length === 0) return;
+      const ticks = Array.from(document.querySelectorAll('#toc-minimap .toc-tick'));
+      const targets = links
+        .map((a, idx) => {{
+          const id = (a.getAttribute('href') || '').replace(/^#/, '');
+          const el = id ? document.getElementById(id) : null;
+          if (!el) return null;
+          const tagLevel = /^H[1-6]$/i.test(el.tagName) ? parseInt(el.tagName.slice(1), 10) : 2;
+          return {{ link: a, tick: ticks[idx] || null, el, id, level: tagLevel }};
+        }})
+        .filter(Boolean);
+      if (targets.length === 0) return;
+
+      const tocRail = document.getElementById('toc-rail');
+
+      const updateActive = () => {{
+        let activeIdx = 0;
+        const offset = 96;
+        for (let i = 0; i < targets.length; i++) {{
+          if (targets[i].el.getBoundingClientRect().top <= offset) {{
+            activeIdx = i;
+          }}
+        }}
+
+        const docEl = document.documentElement;
+        if (
+          docEl.scrollHeight > window.innerHeight + 20 &&
+          window.scrollY > 0 &&
+          window.innerHeight + window.scrollY >= docEl.scrollHeight - 4
+        ) {{
+          const hashId = (window.location.hash || '').replace(/^#/, '');
+          const hashIdx = hashId ? targets.findIndex(t => t.id === hashId) : -1;
+          if (hashIdx >= 0 && targets[hashIdx].el.getBoundingClientRect().top >= 0) {{
+            activeIdx = hashIdx;
+          }} else if (targets[targets.length - 1].el.getBoundingClientRect().top < window.innerHeight) {{
+            activeIdx = targets.length - 1;
+          }}
+        }}
+
+        links.forEach(l => {{
+          l.classList.remove('active');
+          l.classList.remove('active-ancestor');
+        }});
+        ticks.forEach(t => {{
+          t.classList.remove('active');
+          t.classList.remove('active-ancestor');
+        }});
+
+        const current = targets[activeIdx];
+        current.link.classList.add('active');
+        if (current.tick) current.tick.classList.add('active');
+
+        let minLevel = current.level;
+        for (let i = activeIdx - 1; i >= 0; i--) {{
+          if (targets[i].level < minLevel) {{
+            targets[i].link.classList.add('active-ancestor');
+            if (targets[i].tick) targets[i].tick.classList.add('active-ancestor');
+            minLevel = targets[i].level;
+          }}
+        }}
+
+        const isTocVisible = !document.documentElement.classList.contains('toc-hidden') ||
+          (tocRail && tocRail.classList.contains('toc-floating-open'));
+        if (tocRail && tocRail.clientHeight > 0 && isTocVisible) {{
+          scrollActiveTocIntoView();
+        }}
+      }};
+
+      window.addEventListener('scroll', updateActive, {{ passive: true }});
+      window.addEventListener('resize', updateActive, {{ passive: true }});
+      window.addEventListener('hashchange', updateActive);
+      updateActive();
+    }}
+    initTocScrollSpy();
   </script>
+{code_scripts}
+{table_scripts}
 {mermaid_scripts}
 {math_scripts}
 </body>

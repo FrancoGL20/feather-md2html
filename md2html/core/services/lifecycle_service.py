@@ -6,6 +6,7 @@ Encapsulates server heartbeat tracking, native HWND window tracking,
 graceful shutdown scheduling, and background watchdog monitoring without loose globals.
 """
 
+import threading
 import time
 from http.server import HTTPServer
 from typing import Any, Callable, Dict, Optional, Set
@@ -27,8 +28,13 @@ class AppLifecycleState:
         self.shutdown_scheduled_time: Optional[float] = None
         self.initial_window_detected: bool = False
         self.tray_instance: Any = None
+        self.hotkey_manager: Any = None
         self.current_server_port: int = default_port
         self.app_single_instance_mutex: Any = None
+        # Thread-safe one-shot UI action queue piggybacked onto /api/heartbeat.
+        self._ui_action_lock = threading.Lock()
+        self._ui_action_seq: int = 0
+        self.pending_ui_action: Optional[Dict[str, Any]] = None
         # True when the shutdown was explicitly requested by the user ("Salir completamente").
         # Such a shutdown can no longer be cancelled by client heartbeats or page reloads.
         self.force_shutdown: bool = False
@@ -67,6 +73,29 @@ class AppLifecycleState:
         if self.shutdown_scheduled_time is not None:
             log_debug("Apagado programado CANCELADO por actividad de cliente o presencia de ventana.")
             self.shutdown_scheduled_time = None
+
+    def enqueue_ui_action(self, action: str, ttl_seconds: float = 15.0) -> Dict[str, Any]:
+        """Queues a one-shot UI action (e.g. 'paste_and_convert') to be delivered via heartbeat."""
+        with self._ui_action_lock:
+            self._ui_action_seq += 1
+            seq_id = self._ui_action_seq
+            self.pending_ui_action = {
+                "id": seq_id,
+                "action": str(action),
+                "expires_at": time.time() + max(1.0, float(ttl_seconds)),
+            }
+            return {"id": seq_id, "action": str(action)}
+
+    def consume_ui_action(self) -> Optional[Dict[str, Any]]:
+        """Atomically retrieves and clears the pending UI action if it has not expired."""
+        with self._ui_action_lock:
+            entry = self.pending_ui_action
+            self.pending_ui_action = None
+            if not entry:
+                return None
+            if time.time() > float(entry.get("expires_at", 0.0)):
+                return None
+            return {"id": entry["id"], "action": entry["action"]}
 
 
 def _shutdown_server(server: HTTPServer, state: AppLifecycleState) -> None:

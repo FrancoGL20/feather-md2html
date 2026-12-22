@@ -1,10 +1,11 @@
 # Markdown to HTML — Desktop Application
 
+[![Version: 2.1.0](https://img.shields.io/badge/Version-2.1.0-orange)](CHANGELOG.md)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue?logo=windows)](https://microsoft.com)
 [![Python: 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python)](https://python.org)
 [![Zero Bloatware](https://img.shields.io/badge/Dependencies-Zero%20(Stdlib%20Only)-success)](#arquitectura-tecnica-y-principios-de-diseno)
 [![Architecture: Hexagonal](https://img.shields.io/badge/Architecture-Hexagonal%20(Ports%20%26%20Adapters)-informational)](#estructura-del-proyecto)
-[![Tests: 140 Passing](https://img.shields.io/badge/Tests-140%2F140%20Passing-brightgreen)](#pruebas-automatizadas-y-calidad-de-codigo)
+[![Tests: 291 Passing](https://img.shields.io/badge/Tests-291%20Tests%20Suite-brightgreen)](#pruebas-automatizadas-y-calidad-de-codigo)
 [![System Tray: Native Win32](https://img.shields.io/badge/System%20Tray-Native%20Win32-purple)](#integracion-en-el-system-tray-y-guardian-de-instancia-unica)
 
 Aplicacion de escritorio nativa para Windows disenada para la transformacion ultra-rapida (<20 ms) de documentos Markdown a paginas HTML autonomas, responsivas y completamente portables. 
@@ -65,10 +66,12 @@ La mayoria de herramientas contemporaneas para previsualizar y convertir Markdow
 - **Soporte Drag and Drop:** Arrastre de archivos `.md`, `.markdown` o `.txt` directamente sobre la interfaz o seleccion mediante el explorador nativo de Windows.
 - **Acceso Directo al Portapapeles (Zero-Prompts):** Lectura instantanea de memoria via API Win32 a traves del backend, evitando los dialogos invasivos de solicitud de permisos del navegador.
 - **Diagramas Mermaid y Formulas Matematicas LaTeX 100% Offline:** Deteccion automatica de bloques ```` ```mermaid ```` y expresiones matematicas LaTeX (`$$...$$`, `$...$`, `\[...\]`, `\(...\)`) con renderizado vectorial SVG autonomo sin requerir internet.
-- **Biblioteca Dinamica con Indice Cronologico (`index.html`):** Organizacion automatica de documentos desde el mas nuevo hasta el mas viejo, con buscador reactivo integrado en el cliente.
+- **Biblioteca Dinamica con Indice Cronologico (`index.html`):** Organizacion automatica de documentos desde el mas nuevo hasta el mas viejo, con peso total visible y buscador reactivo integrado en el cliente.
+- **Retencion Automatica de Espacio (Cuota con Histeresis):** Configuracion opcional en Preferencias para limitar el tamano maximo en MB de la carpeta de salida (ej. `100 MB`) y un margen de liberacion (ej. `5 MB`), purgando automaticamente los HTML mas antiguos al convertir (protegiendo siempre `index.html`, `latest.html` y el documento recien generado) mas boton manual **Limpiar ahora** con vista previa.
 - **Puntero al Documento Mas Reciente (`latest.html`):** Redireccion automatica y enlace permanente para abrir de inmediato la ultima conversion generada.
 - **Navegacion Cruzada Superior:** Todos los documentos generados integran una barra flotante para saltar al indice de documentos, al documento mas reciente o alternar entre tema oscuro y claro.
-- **Resaltado de Sintaxis sin Dependencias:** Resaltado integrado para Python, JavaScript, JSON, PowerShell, Groovy, Gherkin y bloques `diff` (adiciones en verde y eliminaciones en rojo).
+- **Resaltado de Sintaxis Lexico Zero-Bloatware:** Motor nativo en Python (`syntax_highlighter.py`) sin dependencias externas con soporte por tokens (keywords, pasos, strings, interpolaciones, comentarios, tipos, anotaciones/tags, atributos, numeros) para **Gherkin** (EN/ES), **Groovy** (`gradle`, `jenkinsfile`, `katalon`), **Python**, **JavaScript/TypeScript**, **Java**, **Kotlin**, **C#**, **Go**, **Rust**, **C/C++**, **PHP**, **Ruby**, **PowerShell**, **Bash/Shell**, **Batch**, **SQL**, **JSON**, **YAML**, **TOML**, **INI/Properties**, **HTML/XML**, **CSS/SCSS**, **Dockerfile**, **HTTP**, **GraphQL**, **Markdown** y **Diff**, junto con sus alias.
+- **Bloques de Codigo con Ajuste de Linea Inteligente:** Ajuste de linea (*wrap*) activo por defecto con corte por palabras (`overflow-wrap: anywhere`), alternancia instantanea a scroll horizontal mediante el boton **Ajuste**, sangria colgante exacta alineada a cada linea padre, guia vertical sutil con micro-codo estilo VS Code en gutter dedicado (`28px`) y copiado manual con raton o boton **Copiar** 100% limpio sin partir lineas envueltas.
 - **Tipografia y Tablas Responsivas:** Tablas con zebra striping y desplazamiento horizontal automatico, listas jerarquicas anidadas con sangria progresiva y marcadores jerarquicos (`disc` -> `circle` -> `square`).
 - **Sistema de Diseno Volcanic Amber & Deep Obsidian:** Superficies de basalto mate (`#070708`, `#111114`, `#17181c`), acentos en ambar volcanico (`#f97316`), tipografia anti-fatiga y curvas de resorte naturales.
 
@@ -204,7 +207,7 @@ graph TD
 ````
 
 **Funcionalidades integradas:**
-- **Tarjeta Responsiva Mermaid:** Cabecera con titulo `DIAGRAMA MERMAID`, visor de codigo fuente interactivo y boton de copiado con confirmacion visual (`✓ Copiado`).
+- **Tarjeta Responsiva Mermaid:** Cabecera con titulo `DIAGRAMA MERMAID`, visor de codigo fuente interactivo, boton de copiado con confirmacion visual (`✓ Copiado`) y menu **Exportar ▾** para abrir en nueva pestaña o descargar en **SVG** (vectorial infinito), **PNG** (Ultra-HD con escala adaptativa 3x/4x) y **JPG** con fondo solido adaptado al tema.
 - **Formulas Matematicas Vectoriales:** Renderizado SVG nitido mediante MathJax 3 offline (`assets/tex-svg.min.js`) adaptable automaticamente al color del texto del tema activo.
 - **Optimizacion de Tamano (Zero-Bloat):** Si el documento no incluye diagramas Mermaid ni formulas matematicas, se omiten por completo los bundles JavaScript, preservando archivos ligeros (< 50 KB) y compilaciones en < 20 ms.
 
@@ -290,8 +293,8 @@ MarkdownToHTML_App/
 │   ├── core/                  # Dominio, puertos (Protocol), compilador AST y casos de uso
 │   │   ├── models.py          # @dataclass: ParsedDocument, ConversionResult, WindowGeometry
 │   │   ├── ports.py           # Contratos de puertos desacoplados
-│   │   ├── compiler/          # Analizadores Markdown, AST de listas, inline, titulos y LaTeX
-│   │   └── services/          # Servicios de conversion, catalogo y ciclo de vida (watchdog)
+│   │   ├── compiler/          # Analizadores Markdown, AST de listas, inline, syntax lexer, titulos y LaTeX
+│   │   └── services/          # Servicios de conversion, catalogo, retencion por tamano y ciclo de vida (watchdog)
 │   ├── adapters/              # Adaptadores de infraestructura
 │   │   ├── http/              # HttpRouter declarativo y AppRequestHandler
 │   │   ├── storage/           # Repositorio config.json, cache .index_cache.json y logger
@@ -303,16 +306,17 @@ MarkdownToHTML_App/
 │   ├── styles.css             # Tokens y estilos CSS3
 │   └── app.js                 # Logica cliente, atajos y Web Worker de latidos
 │
-├── tests/                     # Suite modular de pruebas con unittest nativo (140 tests)
+├── tests/                     # Suite modular de pruebas con unittest nativo (218 tests)
 │   ├── __init__.py
 │   ├── test_helpers.py
-│   ├── test_md_engine.py      # 68 tests: AST, llamadas, tablas, kbd, listas, mermaid, latex, cache
-│   ├── test_app_api.py        # 27 tests: Endpoints REST, router, modelos, UI modular, tray, portapapeles
-│   ├── test_tray_manager.py   # 6 tests: Estructuras Win32, ciclo de vida del hilo, menus y globo
-│   ├── test_window_geometry.py# 7 tests: Dimensionamiento responsivo de ventana
-│   ├── test_config_and_history.py # 9 tests: Persistencia, limites y purga de fantasmas
-│   ├── test_installer_and_distribution.py # 15 tests: Integridad de instalador y accesos directos
-│   └── test_security.py       # 5 tests: Defensa contra Path Traversal, proteccion y XSS
+│   ├── test_md_engine.py      # 119 tests: AST, llamadas, tablas, kbd, listas, code wrap, syntax lexer, mermaid, latex, cache
+│   ├── test_app_api.py        # 49 tests: Endpoints REST, router, modelos, UI modular, tray, portapapeles y retencion
+│   ├── test_retention_service.py # 9 tests: Retencion por tamano con histeresis, protecciones y limpieza
+│   ├── test_tray_manager.py   # 7 tests: Estructuras Win32, ciclo de vida del hilo, menus y globo
+│   ├── test_window_geometry.py# 9 tests: Dimensionamiento responsivo de ventana
+│   ├── test_config_and_history.py # 10 tests: Persistencia, limites, retencion y purga de fantasmas
+│   ├── test_installer_and_distribution.py # 9 tests: Integridad de instalador y accesos directos
+│   └── test_security.py       # 6 tests: Defensa contra Path Traversal, proteccion y XSS
 │
 ├── assets/
 │   ├── app_icon.ico           # Icono nativo multirresolucion para Windows (256x256)
@@ -328,8 +332,9 @@ MarkdownToHTML_App/
 ├── install_shortcuts.ps1      # Generador y eliminador de accesos directos de Windows
 ├── launch.vbs                 # Lanzador silencioso en VBScript (sin consola negra)
 ├── run.bat                    # Lanzador rapido por lotes
-├── run_tests.py               # Ejecutor maestro de la suite integral de pruebas (140 tests)
+├── run_tests.py               # Ejecutor maestro de la suite integral de pruebas (291 tests)
 ├── verify_app.py              # Suite rapida de verificacion de humo (10 checks)
+├── CHANGELOG.md               # Historial de versiones y cambios (Keep a Changelog / SemVer)
 ├── README.md                  # Manual tecnico y documentacion del proyecto
 └── GIT_FLOW.md                # Estandar formal de ramas Git Flow y ciclo de ingenieria
 ```
@@ -338,10 +343,10 @@ MarkdownToHTML_App/
 
 ## Pruebas Automatizadas y Calidad de Codigo
 
-El proyecto cuenta con una suite integral de **140 pruebas automatizadas** que validan la funcionalidad del compilador, la arquitectura hexagonal, la API REST, la seguridad, la persistencia, la bandeja del sistema, la geometria de pantalla y la distribucion del instalador:
+El proyecto cuenta con una suite integral de **291 pruebas automatizadas** que validan la funcionalidad del compilador, la arquitectura hexagonal, la API REST, la seguridad, la persistencia, la retencion por tamano, la bandeja del sistema, la geometria de pantalla, la sincronizacion de versiones y la distribucion del instalador:
 
 ```powershell
-# Ejecutar suite integral completa (140 tests con metricas detalladas):
+# Ejecutar suite integral completa (291 tests con metricas detalladas):
 python run_tests.py
 
 # O ejecutar verificacion rapida de humo (10 checks):

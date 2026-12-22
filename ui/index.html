@@ -4,173 +4,479 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Markdown to HTML</title>
-  <link rel="icon" href="../assets/app_icon.png">
+  <link rel="icon" type="image/svg+xml" href="/assets/app_icon.svg?v=2">
+  <link rel="icon" type="image/png" sizes="256x256" href="/assets/app_icon.png?v=2">
+  <link rel="shortcut icon" href="/favicon.ico?v=2">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Header -->
+  <!-- Masthead Header (Compact Workspace + Preferences Popover) -->
   <header class="app-header">
-    <div class="brand">
-      <img src="../assets/app_icon.png" alt="App Icon">
-      <span class="brand-title">Markdown to HTML</span>
-    </div>
-    <div class="status-capsule">
-      <span class="status-dot"></span>
-      <span id="engineStatus">Motor Activo</span>
+    <div class="masthead-inner">
+      <div class="brand">
+        <img src="/assets/app_icon.png?v=2" alt="App Icon">
+        <span class="brand-title">Markdown to HTML</span>
+      </div>
+      <div class="header-right">
+        <div class="status-capsule">
+          <span class="status-dot"></span>
+          <span id="engineStatus">Motor Activo</span>
+        </div>
+        <button
+          type="button"
+          class="gear-btn"
+          id="shortcutsHelpBtn"
+          onclick="toggleShortcutsModal(event)"
+          aria-expanded="false"
+          aria-controls="shortcutsModal"
+          title="Atajos de teclado (F1 / Ctrl+/)"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="6" y1="13" x2="6.01" y2="13"/><line x1="18" y1="13" x2="18.01" y2="13"/><line x1="9" y1="13" x2="15" y2="13"/></svg>
+        </button>
+        <button
+          type="button"
+          class="gear-btn"
+          id="settingsBtn"
+          onclick="togglePreferencesPopover(event)"
+          aria-expanded="false"
+          aria-controls="preferencesPopover"
+          title="Preferencias de conversión y ventana"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+
+        <div class="prefs-popover" id="preferencesPopover" role="dialog" aria-label="Preferencias">
+          <div class="prefs-header-bar">
+            <span class="prefs-popover-title-text">Preferencias</span>
+            <div class="prefs-tabs" role="tablist" aria-label="Secciones de preferencias">
+              <button type="button" class="prefs-tab-btn active" id="prefsTabBtnGeneral" data-prefs-tab="general" onclick="switchPrefsTab('general')" role="tab" aria-selected="true" aria-controls="prefsTabGeneral">General</button>
+              <button type="button" class="prefs-tab-btn" id="prefsTabBtnElements" data-prefs-tab="elements" onclick="switchPrefsTab('elements')" role="tab" aria-selected="false" aria-controls="prefsTabElements">Elementos</button>
+              <button type="button" class="prefs-tab-btn" id="prefsTabBtnStorage" data-prefs-tab="storage" onclick="switchPrefsTab('storage')" role="tab" aria-selected="false" aria-controls="prefsTabStorage">Almacen.</button>
+              <button type="button" class="prefs-tab-btn" id="prefsTabBtnSystem" data-prefs-tab="system" onclick="switchPrefsTab('system')" role="tab" aria-selected="false" aria-controls="prefsTabSystem">Sistema</button>
+            </div>
+          </div>
+
+          <div class="prefs-tab-panel active" id="prefsTabGeneral" role="tabpanel" aria-labelledby="prefsTabBtnGeneral">
+            <div class="prefs-card">
+              <div class="prefs-card-title">Ventana y conversión</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Si está activo, al convertir se abre automáticamente en el navegador predeterminado">
+                  <span>Abrir automáticamente al convertir</span>
+                  <input type="checkbox" id="autoOpenToggle" class="switch-input" onchange="toggleAutoOpen()">
+                </label>
+                <label class="switch-label" title="Acción sobre la ventana de la app inmediatamente después de convertir un documento">
+                  <span>Al convertir</span>
+                  <select id="onConvertActionSelect" class="select-compact" onchange="saveOnConvertAction()">
+                    <option value="none" selected>No cerrar</option>
+                    <option value="minimize">Minimizar</option>
+                    <option value="close">Cerrar</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="prefs-card">
+              <div class="prefs-card-title">Lectura del HTML</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Tamaño tipográfico inicial del documento HTML generado (también ajustable en la página)">
+                  <span>Tamaño de texto</span>
+                  <select id="outputFontSizeSelect" class="select-compact" onchange="saveOutputFontSize()">
+                    <option value="xs">XS · Muy chico</option>
+                    <option value="sm">S · Chico</option>
+                    <option value="md" selected>M · Mediano</option>
+                    <option value="lg">L · Grande</option>
+                    <option value="xl">XL · Muy grande</option>
+                  </select>
+                </label>
+                <label class="switch-label" title="Si está activo, el documento HTML generado inicia ocupando todo el ancho disponible de la pantalla">
+                  <span>Ancho completo por defecto</span>
+                  <input type="checkbox" id="wideModeToggle" class="switch-input" onchange="toggleWideModeDefault()">
+                </label>
+                <label class="switch-label" title="Nivel máximo de encabezados incluidos en el índice lateral ('En esta página')">
+                  <span>Niveles en el índice</span>
+                  <select id="tocMaxLevelSelect" class="select-compact" onchange="saveTocMaxLevel()">
+                    <option value="3">H1 – H3</option>
+                    <option value="4" selected>H1 – H4</option>
+                    <option value="5">H1 – H5</option>
+                    <option value="6">H1 – H6</option>
+                  </select>
+                </label>
+                <label class="switch-label" title="Si está activo, el documento HTML generado inicia con el índice comprimido en líneas a la derecha (se despliega flotante al pasar el cursor)">
+                  <span>Iniciar índice comprimido</span>
+                  <input type="checkbox" id="tocCollapsedToggle" class="switch-input" onchange="toggleTocCollapsedDefault()">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="prefs-tab-panel" id="prefsTabElements" role="tabpanel" aria-labelledby="prefsTabBtnElements">
+            <div class="prefs-card prefs-card-accent">
+              <div class="prefs-card-title">Sincronización</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Si está activo, cada tabla, bloque de código y diagrama inicia sincronizado con el menú Configuración del documento">
+                  <span>Sincronizar bloques del mismo tipo</span>
+                  <input type="checkbox" id="elementsSyncDefaultToggle" class="switch-input" onchange="toggleElementsSyncDefault()" checked>
+                </label>
+              </div>
+              <div class="prefs-hint">Al cambiar un bloque sincronizado se actualizan los demás del mismo tipo.</div>
+            </div>
+
+            <div class="prefs-card">
+              <div class="prefs-card-title">Tablas</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Vista inicial de las tablas en los nuevos documentos HTML (también se puede cambiar en cada tabla)">
+                  <span>Vista por defecto</span>
+                  <select id="tableDefaultViewSelect" class="select-compact" onchange="saveTableDefaultView()">
+                    <option value="table" selected>Tabla</option>
+                    <option value="list">Lista</option>
+                  </select>
+                </label>
+                <label class="switch-label" title="Estilo de marcador inicial al ver una tabla como lista">
+                  <span>Estilo de lista</span>
+                  <select id="tableListStyleSelect" class="select-compact" onchange="saveTableListStyle()">
+                    <option value="ul" selected>• Viñetas</option>
+                    <option value="ol">1. Numerada</option>
+                  </select>
+                </label>
+                <label class="switch-label" title="En la vista lista de una tabla, muestra el nombre de cada columna antes del valor (desactívalo para ver solo contenido)">
+                  <span>Títulos de columna</span>
+                  <input type="checkbox" id="tableListShowHeadersToggle" class="switch-input" onchange="toggleTableListShowHeaders()" checked>
+                </label>
+              </div>
+            </div>
+
+            <div class="prefs-card">
+              <div class="prefs-card-title">Bloques de código</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Si está activo, los bloques de código inician con ajuste automático de línea">
+                  <span>Ajuste de línea (Wrap)</span>
+                  <input type="checkbox" id="codeWrapDefaultToggle" class="switch-input" onchange="toggleCodeWrapDefault()" checked>
+                </label>
+                <label class="switch-label" title="Si está activo, el lector en voz alta del navegador leerá el contenido de los bloques de código; si está desactivado, los omitirá">
+                  <span>Hacer código legible al leer</span>
+                  <input type="checkbox" id="readCodeAloudToggle" class="switch-input" onchange="toggleReadCodeAloud()">
+                </label>
+              </div>
+            </div>
+
+            <div class="prefs-card">
+              <div class="prefs-card-title">Diagramas Mermaid</div>
+              <div class="switches-group">
+                <label class="switch-label" title="Si está activo, los diagramas Mermaid inician mostrando su código fuente debajo">
+                  <span>Mostrar código fuente</span>
+                  <input type="checkbox" id="mermaidShowSourceDefaultToggle" class="switch-input" onchange="toggleMermaidShowSourceDefault()">
+                </label>
+                <label class="switch-label" title="Si está activo, los diagramas Mermaid se ajustan automáticamente al ancho del documento">
+                  <span>Ajustar al ancho</span>
+                  <input type="checkbox" id="mermaidFitDefaultToggle" class="switch-input" onchange="toggleMermaidFitDefault()" checked>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="prefs-tab-panel" id="prefsTabStorage" role="tabpanel" aria-labelledby="prefsTabBtnStorage">
+            <div class="prefs-card">
+              <div class="prefs-card-title">
+                <span>Biblioteca</span>
+                <span class="storage-usage-badge" id="libraryUsageBadge" title="Espacio usado por documentos HTML en la carpeta de salida">—</span>
+              </div>
+              <div class="switches-group">
+                <label class="switch-label" title="Al convertir, si la biblioteca supera el límite máximo, elimina los HTML más antiguos hasta bajar el margen configurado">
+                  <span>Limpieza automática</span>
+                  <input type="checkbox" id="autoCleanupToggle" class="switch-input" onchange="toggleAutoCleanup()">
+                </label>
+                <div class="storage-inputs-grid">
+                  <label class="storage-field" title="Tamaño máximo permitido para los documentos HTML en la carpeta (MB)">
+                    <span>Límite (MB)</span>
+                    <input type="number" id="maxSizeMbInput" class="num-input-compact" min="1" max="102400" step="1" value="100" oninput="updateStorageHint()" onchange="saveRetentionSettings()">
+                  </label>
+                  <label class="storage-field" title="Al superar el límite, libera los más antiguos hasta quedar esta cantidad de MB por debajo">
+                    <span>Margen (MB)</span>
+                    <input type="number" id="cleanupMarginMbInput" class="num-input-compact" min="0" max="10240" step="1" value="5" oninput="updateStorageHint()" onchange="saveRetentionSettings()">
+                  </label>
+                </div>
+                <div class="storage-hint" id="storageTargetHint">Al pasar de 100 MB, baja a ≤ 95 MB</div>
+                <button type="button" class="btn-cleanup-now" id="cleanupNowBtn" onclick="runManualCleanup()">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                  <span>Limpiar ahora</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="prefs-tab-panel" id="prefsTabSystem" role="tabpanel" aria-labelledby="prefsTabBtnSystem">
+            <div class="prefs-card">
+              <div class="prefs-card-title">
+                <span>Atajos globales</span>
+                <span class="storage-usage-badge" id="hotkeysSummaryBadge" title="Estado de atajos globales de Windows">—</span>
+              </div>
+              <div class="switches-group">
+                <label class="switch-label" title="Activa los atajos globales de teclado de Windows mientras la app está abierta o en la bandeja">
+                  <span>Atajos globales</span>
+                  <input type="checkbox" id="globalHotkeysToggle" class="switch-input" onchange="toggleGlobalHotkeys()">
+                </label>
+
+                <div class="hotkey-field-group">
+                  <div class="hotkey-row">
+                    <div class="hotkey-label-row">
+                      <span class="hotkey-label">Abrir app</span>
+                      <span class="hotkey-status-badge muted" id="hotkeyOpenAppStatus">—</span>
+                    </div>
+                    <div class="hotkey-recorder-wrap">
+                      <button
+                        type="button"
+                        class="hotkey-recorder-btn"
+                        id="hotkeyOpenAppBtn"
+                        onclick="startHotkeyRecording('hotkey_open_app')"
+                        title="Haz clic y presiona la nueva combinación (Esc cancela, Backspace limpia)"
+                      >Ctrl+Alt+M</button>
+                      <button
+                        type="button"
+                        class="hotkey-clear-btn"
+                        onclick="clearHotkey('hotkey_open_app')"
+                        title="Quitar atajo"
+                        aria-label="Quitar atajo para abrir app"
+                      >×</button>
+                    </div>
+                  </div>
+
+                  <div class="hotkey-row">
+                    <div class="hotkey-label-row">
+                      <span class="hotkey-label">Convertir portapapeles</span>
+                      <span class="hotkey-status-badge muted" id="hotkeyConvertClipboardStatus">—</span>
+                    </div>
+                    <div class="hotkey-recorder-wrap">
+                      <button
+                        type="button"
+                        class="hotkey-recorder-btn"
+                        id="hotkeyConvertClipboardBtn"
+                        onclick="startHotkeyRecording('hotkey_convert_clipboard')"
+                        title="Haz clic y presiona la nueva combinación (Esc cancela, Backspace limpia)"
+                      >Ctrl+Alt+Shift+M</button>
+                      <button
+                        type="button"
+                        class="hotkey-clear-btn"
+                        onclick="clearHotkey('hotkey_convert_clipboard')"
+                        title="Quitar atajo"
+                        aria-label="Quitar atajo para convertir portapapeles"
+                      >×</button>
+                    </div>
+                  </div>
+                </div>
+
+                <label class="switch-label" title="Comportamiento al presionar el atajo global de conversión desde el portapapeles">
+                  <span>Al convertir con atajo</span>
+                  <select id="hotkeyConvertModeSelect" class="select-compact" onchange="saveHotkeyConvertMode()">
+                    <option value="silent" selected>Silencioso</option>
+                    <option value="window">Abrir app</option>
+                  </select>
+                </label>
+
+                <label class="switch-label" title="Arranca el motor ligero en la bandeja del sistema al iniciar sesión en Windows (--tray), sin abrir la ventana">
+                  <span>Iniciar con Windows (en bandeja)</span>
+                  <input type="checkbox" id="startWithWindowsToggle" class="switch-input" onchange="toggleStartWithWindows()">
+                </label>
+
+                <label class="switch-label" title="Sincroniza el atajo de 'Abrir app' en los accesos directos .lnk para poder abrirla incluso si está 100% cerrada (Explorer puede añadir ~1s de retardo)">
+                  <span>Atajo si está cerrada (.lnk)</span>
+                  <input type="checkbox" id="shortcutLnkHotkeyToggle" class="switch-input" onchange="toggleShortcutLnkHotkey()">
+                </label>
+
+                <button type="button" class="btn-reset-hotkeys" id="resetHotkeysBtn" onclick="resetHotkeysToDefault()">
+                  Restablecer atajos
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
-  <!-- Main Content -->
-  <main class="main-content">
-    <!-- Root Directory Settings -->
-    <div class="settings-panel">
-      <div class="dir-row">
-        <div class="dir-info">
-          <span class="dir-icon">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-          </span>
-          <span class="dir-label">Directorio Raíz:</span>
-          <span class="dir-path" id="currentDirPath" title="Ruta destino donde se guardan todos los HTML">Cargando...</span>
-        </div>
-        <div class="dir-actions">
-          <button class="btn-compact" onclick="browseFolder()" title="Cambiar la carpeta raíz">
-            📂 Cambiar Carpeta
+  <!-- Two-Column Locked Workspace -->
+  <main class="page-wrap">
+    <!-- Left Column: Elastic Editor, Actions & Result -->
+    <section class="editor-column">
+      <div class="mode-bar">
+        <div class="tabs-header">
+          <button class="tab-btn active" id="tabTextBtn" onclick="switchTab('text')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span>Pegar Markdown</span>
           </button>
-          <button class="btn-compact" onclick="openCurrentFolder()" title="Abrir carpeta en el Explorador de Windows">
-            ↗️ Abrir en Explorador
-          </button>
-          <button class="btn-compact" onclick="openLogs()" title="Ver archivo de registro de depuración (debug_log.txt)">
-            📋 Ver Logs
+          <button class="tab-btn" id="tabFileBtn" onclick="switchTab('file')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+            <span>Archivo .md</span>
           </button>
         </div>
-      </div>
-
-      <div class="options-row">
-        <label class="switch-label" title="Si está activo, al convertir se abre automáticamente en el navegador predeterminado">
-          <input type="checkbox" id="autoOpenToggle" class="switch-input" onchange="toggleAutoOpen()">
-          <span>Abrir automáticamente en navegador al convertir</span>
-        </label>
         <a href="#" class="library-link-btn" onclick="openIndexInBrowser(); return false;" title="Ver todos los documentos creados">
-          📚 Ver Catálogo Completo (Índice) →
+          <span>Ver Catálogo</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         </a>
       </div>
-    </div>
 
-    <!-- Input Card -->
-    <div class="input-card">
-      <div class="tabs-header">
-        <button class="tab-btn active" id="tabTextBtn" onclick="switchTab('text')">
-          ✏️ Pegar Markdown
-        </button>
-        <button class="tab-btn" id="tabFileBtn" onclick="switchTab('file')">
-          📄 Archivo .md
-        </button>
-      </div>
-
-      <input type="text" id="customTitleInput" class="title-field" placeholder="Título opcional del documento (deja vacío para detectar automáticamente)">
+      <input type="text" id="customTitleInput" class="title-field" placeholder="Título del documento (opcional — se detecta automáticamente)">
 
       <!-- Tab 1: Paste Text -->
       <div class="tab-content active" id="tabTextContent">
         <div class="textarea-wrapper">
+          <div class="editor-inline-actions">
+            <button type="button" class="btn-ghost-mini" onclick="pasteClipboard()" title="Pegar contenido del portapapeles">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Pegar</span>
+            </button>
+            <button type="button" class="btn-ghost-mini" onclick="clearTextarea()" title="Limpiar editor">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              <span>Limpiar</span>
+            </button>
+          </div>
           <textarea id="markdownInput" class="md-textarea" placeholder="Escribe o pega aquí tu texto Markdown...
 
 Ejemplo:
 # Título Principal
 Este es un reporte con alertas y diagramas:
 > [!NOTE]
-> Soporte nativo para diagramas Mermaid 100% offline:
-
-```mermaid
-graph TD
-  A[Inicio] --> B[Proceso]
-  B --> C[Completado]
-```
+> Soporte nativo para diagramas Mermaid y LaTeX 100% offline.
 
 - [x] Tarea completada
 - [ ] Tarea pendiente" oninput="updateCounters()"></textarea>
         </div>
         <div class="textarea-tools">
           <span id="charCount">0 caracteres · 0 palabras</span>
-          <div class="textarea-actions">
-            <button class="btn-compact" onclick="pasteClipboard()">📋 Pegar</button>
-            <button class="btn-compact" onclick="clearTextarea()">🧹 Limpiar</button>
-          </div>
         </div>
       </div>
 
       <!-- Tab 2: File Selector -->
       <div class="tab-content" id="tabFileContent">
         <div class="dropzone" id="dropzone" onclick="browseFile()">
-          <span class="dropzone-icon">📁</span>
+          <span class="dropzone-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </span>
           <strong>Haz clic para examinar o arrastra aquí tu archivo .md</strong>
-          <span style="font-size: 0.78rem; color: var(--text-muted);">Soporta .md, .markdown y .txt</span>
+          <span class="dropzone-sub">Soporta .md, .markdown y .txt</span>
         </div>
         <div class="selected-file-badge" id="selectedFileBadge">
-          <div style="display: flex; align-items: center; gap: 0.5rem; min-width: 0;">
-            <span>📄</span>
-            <span id="selectedFileName" style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">archivo.md</span>
+          <div class="selected-file-info">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span id="selectedFileName">archivo.md</span>
           </div>
-          <button class="btn-compact" onclick="clearSelectedFile()">✕ Quitar</button>
+          <button class="btn-compact" onclick="clearSelectedFile()">Quitar</button>
+        </div>
+      </div>
+
+      <!-- Result Banner -->
+      <div class="result-card" id="resultCard">
+        <div class="result-header">
+          <div class="result-title-group">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+            <span class="result-title" id="resultDocTitle">Documento Convertido</span>
+          </div>
+          <div class="result-header-meta">
+            <span class="result-badge">Listo &lt; 20ms</span>
+            <button type="button" class="result-dismiss-btn" onclick="dismissResultCard()" title="Cerrar aviso y ampliar editor" aria-label="Cerrar aviso">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="result-path-box" id="resultPath">...</div>
+
+        <div class="result-actions">
+          <button class="btn-action btn-action-primary" onclick="openGeneratedDoc()">
+            Abrir en Navegador
+          </button>
+          <button class="btn-action btn-action-secondary" id="copyLinkBtn" onclick="copyGeneratedLink()">
+            Copiar Enlace
+          </button>
+          <button class="btn-action btn-action-secondary" onclick="openCurrentFolder()">
+            Abrir Carpeta
+          </button>
+          <button class="btn-action btn-action-secondary" onclick="openIndexInBrowser()">
+            Ver Índice
+          </button>
         </div>
       </div>
 
       <div class="dual-action-grid">
         <button class="btn-action-hero btn-hero-primary" id="pasteAndConvertBtn" onclick="pasteAndConvert()" title="Pega el portapapeles y compila a HTML en un solo clic (Ctrl+Shift+V)">
           <span class="btn-hero-main-label">
-            <span style="font-size: 1.05rem;">📋⚡</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>Pegar y Convertir</span>
           </span>
-          <span class="btn-hero-sub-label">1 Clic · Portapapeles (Ctrl+Shift+V)</span>
+          <span class="btn-hero-sub-label">Ctrl+Shift+V</span>
         </button>
         <button class="btn-action-hero btn-hero-secondary" id="convertBtn" onclick="performConversion()" title="Convierte el texto o archivo actual">
           <span class="btn-hero-main-label">
-            <span>⚡</span>
             <span>Convertir Actual</span>
           </span>
-          <span class="btn-hero-sub-label">(Ctrl + Enter)</span>
+          <span class="btn-hero-sub-label">Ctrl+Enter</span>
         </button>
       </div>
-    </div>
+    </section>
 
-    <!-- Result Card -->
-    <div class="result-card" id="resultCard">
-      <div class="result-header">
-        <div class="result-title-group">
-          <span style="color: var(--success); font-size: 1.2rem;">✓</span>
-          <span class="result-title" id="resultDocTitle">Documento Convertido</span>
+    <!-- Right Column: Compact Output Path & Single-Line Recent History -->
+    <aside class="sidebar">
+      <div class="side-block">
+        <div class="side-section-title">Salida</div>
+        <div class="output-row">
+          <div class="folder-inline-path" id="currentDirPath" title="Ruta destino donde se guardan todos los HTML">Cargando...</div>
+          <div class="dir-actions">
+            <button type="button" class="icon-tool-btn" onclick="browseFolder()" title="Cambiar la carpeta raíz" aria-label="Cambiar carpeta raíz">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </button>
+            <button type="button" class="icon-tool-btn" onclick="openCurrentFolder()" title="Abrir carpeta en el Explorador de Windows" aria-label="Explorar carpeta">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </button>
+            <button type="button" class="icon-tool-btn" onclick="openLogs()" title="Ver archivo de registro de depuración (debug_log.txt)" aria-label="Ver logs">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            </button>
+          </div>
         </div>
-        <span class="status-capsule" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">Listo en &lt; 20ms</span>
       </div>
 
-      <div class="result-path-box" id="resultPath">...</div>
-
-      <div class="result-actions">
-        <button class="btn-action btn-action-primary" onclick="openGeneratedDoc()">
-          🌐 Abrir en Navegador
-        </button>
-        <button class="btn-action btn-action-secondary" id="copyLinkBtn" onclick="copyGeneratedLink()">
-          📋 Copiar Enlace
-        </button>
-        <button class="btn-action btn-action-secondary" onclick="openCurrentFolder()">
-          📁 Abrir Carpeta
-        </button>
-        <button class="btn-action btn-action-secondary" onclick="openIndexInBrowser()">
-          📚 Ver Índice
-        </button>
+      <div class="side-block recent-section" id="recentSection">
+        <div class="recent-header">
+          <span>Recientes</span>
+          <span id="recentCount"></span>
+        </div>
+        <div class="recent-list" id="recentList">
+          <!-- Generado dinámicamente -->
+        </div>
       </div>
-    </div>
-
-    <!-- Recent Conversions Section -->
-    <div class="recent-section" id="recentSection">
-      <div class="recent-header">
-        <span>Historial de Conversiones Recientes</span>
-        <span id="recentCount"></span>
-      </div>
-      <div class="recent-list" id="recentList">
-        <!-- Generado dinámicamente -->
-      </div>
-    </div>
+    </aside>
   </main>
+
+  <div class="shortcuts-modal-backdrop" id="shortcutsModal" role="dialog" aria-modal="true" aria-label="Guía de atajos de teclado">
+    <div class="shortcuts-modal">
+      <div class="shortcuts-modal-header">
+        <span class="shortcuts-modal-title">Atajos de Teclado</span>
+        <button type="button" class="result-dismiss-btn" onclick="closeShortcutsModal()" title="Cerrar (Esc)" aria-label="Cerrar guía de atajos">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="shortcuts-section-title">Atajos Globales (Windows)</div>
+      <div class="shortcuts-list" id="shortcutsGlobalList"></div>
+
+      <div class="shortcuts-section-title" style="margin-top: 10px;">Atajos dentro de la App</div>
+      <div class="shortcuts-list">
+        <div class="shortcut-item"><span>Pegar y convertir</span><kbd class="shortcut-kbd">Ctrl+Shift+V</kbd></div>
+        <div class="shortcut-item"><span>Convertir actual</span><kbd class="shortcut-kbd">Ctrl+Enter</kbd></div>
+        <div class="shortcut-item"><span>Pestaña Pegar Markdown</span><kbd class="shortcut-kbd">Ctrl+1</kbd></div>
+        <div class="shortcut-item"><span>Pestaña Archivo .md</span><kbd class="shortcut-kbd">Ctrl+2</kbd></div>
+        <div class="shortcut-item"><span>Examinar archivo .md</span><kbd class="shortcut-kbd">Ctrl+O</kbd></div>
+        <div class="shortcut-item"><span>Limpiar editor y título</span><kbd class="shortcut-kbd">Ctrl+L</kbd></div>
+        <div class="shortcut-item"><span>Enfocar título</span><kbd class="shortcut-kbd">Alt+T</kbd></div>
+        <div class="shortcut-item"><span>Abrir Catálogo</span><kbd class="shortcut-kbd">Alt+B</kbd></div>
+        <div class="shortcut-item"><span>Abrir carpeta de salida</span><kbd class="shortcut-kbd">Alt+F</kbd></div>
+        <div class="shortcut-item"><span>Copiar enlace generado</span><kbd class="shortcut-kbd">Alt+C</kbd></div>
+        <div class="shortcut-item"><span>Abrir reciente N (1–9)</span><kbd class="shortcut-kbd">Alt+1…9</kbd></div>
+        <div class="shortcut-item"><span>Abrir Preferencias</span><kbd class="shortcut-kbd">Ctrl+,</kbd></div>
+        <div class="shortcut-item"><span>Mostrar esta guía</span><kbd class="shortcut-kbd">F1 / Ctrl+/</kbd></div>
+        <div class="shortcut-item"><span>Cerrar panel / aviso</span><kbd class="shortcut-kbd">Esc</kbd></div>
+        <div class="shortcut-item"><span>Cerrar ventana (ir a bandeja)</span><kbd class="shortcut-kbd">Esc × 2</kbd></div>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast">Notificación</div>
 

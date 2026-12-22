@@ -13,17 +13,46 @@ import sys
 import threading
 import time
 import traceback
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 import webbrowser
 
 from md2html.adapters.http.router import HttpRouter
+from md2html.adapters.os_win32.hotkeys import validate_hotkey
+from md2html.adapters.storage.config_repo import (
+    normalize_hotkey_convert_mode,
+    normalize_on_convert_action,
+)
 from md2html.adapters.storage.logger import log_debug, read_recent_logs
+from md2html.core.compiler.markdown_parser import (
+    DEFAULT_TOC_MAX_LEVEL,
+    normalize_toc_max_level,
+)
 from md2html.core.services.catalog_service import (
     delete_document_from_library,
     generate_index_html,
 )
-from md2html.core.services.conversion_service import convert_and_update_library
+from md2html.core.services.conversion_service import (
+    DEFAULT_CODE_WRAP,
+    DEFAULT_ELEMENTS_SYNC,
+    DEFAULT_FONT_SIZE,
+    DEFAULT_MERMAID_FIT,
+    DEFAULT_MERMAID_SHOW_SOURCE,
+    DEFAULT_TABLE_LIST_SHOW_HEADERS,
+    DEFAULT_TABLE_LIST_STYLE,
+    DEFAULT_TABLE_VIEW,
+    convert_and_update_library,
+    normalize_font_size,
+    normalize_table_list_style,
+    normalize_table_view,
+)
+from md2html.core.services.retention_service import (
+    DEFAULT_CLEANUP_MARGIN_MB,
+    DEFAULT_MAX_LIBRARY_SIZE_MB,
+    execute_retention_cleanup,
+    get_library_stats,
+    normalize_retention_settings,
+)
 
 router = HttpRouter()
 
@@ -35,6 +64,16 @@ _MIME_TYPES: Dict[str, str] = {
     ".ico": "image/x-icon",
     ".svg": "image/svg+xml",
 }
+
+
+def _persist_recents_only(rt: Any, mutated_cfg: Dict[str, Any]) -> None:
+    """Atomically persists only recent_conversions without clobbering concurrent user settings."""
+    new_recents = list(mutated_cfg.get("recent_conversions", []))
+
+    def _apply(latest: Dict[str, Any]) -> None:
+        latest["recent_conversions"] = new_recents
+
+    rt.update_config(_apply)
 
 
 class AppRequestHandler(BaseHTTPRequestHandler):
@@ -80,6 +119,7 @@ class AppRequestHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         self.end_headers()
         self.wfile.write(content)
         return True
@@ -163,10 +203,29 @@ def _handle_get_asset(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
 router.add_prefix_route("GET", "/assets/", _handle_get_asset)
 
 
+@router.get("/favicon.ico")
+def _handle_get_favicon(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
+    assets_dir = req._rt.ASSETS_DIR
+    for name in ("app_icon.ico", "app_icon.png"):
+        if req._serve_static_file(assets_dir / name):
+            return
+    req.send_response(404)
+    req.end_headers()
+
+
 @router.get("/api/config")
 def _handle_get_config(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
     config = req._rt.get_or_create_config()
     req.send_json(config)
+
+
+@router.get("/api/library-stats")
+def _handle_get_library_stats(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
+    rt = req._rt
+    config = rt.get_or_create_config()
+    root_dir = Path(config.get("root_dir", str(rt.DEFAULT_ROOT_DIR)))
+    stats = get_library_stats(root_dir)
+    req.send_json(stats.to_dict())
 
 
 @router.get("/api/logs")
@@ -181,6 +240,11 @@ def _handle_get_clipboard(req: AppRequestHandler, _payload: Dict[str, Any]) -> N
     req.send_json({"text": text, "length": len(text)})
 
 
+@router.get("/api/hotkeys-status")
+def _handle_get_hotkeys_status(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
+    req.send_json(req._rt.get_hotkeys_status())
+
+
 # ---------------------------------------------------------------------------
 # POST Route Handlers
 # ---------------------------------------------------------------------------
@@ -188,7 +252,25 @@ def _handle_get_clipboard(req: AppRequestHandler, _payload: Dict[str, Any]) -> N
 
 @router.post("/api/heartbeat")
 def _handle_post_heartbeat(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
-    req.send_json({"status": "alive"})
+    body: Dict[str, Any] = {"status": "alive"}
+    lifecycle = getattr(req._rt, "_lifecycle", None)
+    if lifecycle is not None and hasattr(lifecycle, "consume_ui_action"):
+        pending = lifecycle.consume_ui_action()
+        if pending is not None:
+            body["pending_action"] = pending
+    req.send_json(body)
+
+
+@router.post("/api/convert-clipboard")
+def _handle_post_convert_clipboard(req: AppRequestHandler, payload: Dict[str, Any]) -> None:
+    mode = payload.get("mode") if isinstance(payload, dict) else None
+    result = req._rt.convert_clipboard_now(mode=mode)
+    if result.get("success"):
+        req.send_json(result, status=200)
+        return
+    err_text = str(result.get("error", ""))
+    status_code = 400 if "vacío" in err_text.lower() else 500
+    req.send_json(result, status=status_code)
 
 
 @router.post("/api/clipboard")
@@ -209,9 +291,26 @@ def _handle_post_quit_app(req: AppRequestHandler, _payload: Dict[str, Any]) -> N
     req.send_json({"status": "quitting"})
 
 
+@router.post("/api/close-window")
+def _handle_post_close_window(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
+    closed = req._rt.close_app_window()
+    req.send_json({"success": True, "closed": closed})
+
+
+@router.post("/api/minimize-window")
+def _handle_post_minimize_window(req: AppRequestHandler, _payload: Dict[str, Any]) -> None:
+    minimized = req._rt.minimize_app_window()
+    req.send_json({"success": True, "minimized": minimized})
+
+
 @router.post("/api/shutdown")
 def _handle_post_shutdown(req: AppRequestHandler, payload: Dict[str, Any]) -> None:
     rt = req._rt
+    lifecycle = getattr(rt, "_lifecycle", None)
+    if lifecycle is not None and getattr(lifecycle, "force_shutdown", False):
+        log_debug("Petición /api/shutdown ignorada para bandeja: apagado forzado en curso.")
+        req.send_json({"status": "quitting"})
+        return
     reason = payload.get("reason", "")
     force = payload.get("force", False)
     cfg = rt.get_or_create_config()
@@ -225,16 +324,26 @@ def _handle_post_shutdown(req: AppRequestHandler, payload: Dict[str, Any]) -> No
         log_debug(
             "Petición /api/shutdown con reason='window_unload'. Modo bandeja activo: preservando servidor."
         )
-        if rt.tray_instance and not cfg.get("first_tray_notification_shown", False):
+        should_show_balloon = False
+        if rt.tray_instance:
+            def _claim_first_notification(latest: Dict[str, Any]) -> Optional[bool]:
+                nonlocal should_show_balloon
+                if latest.get("first_tray_notification_shown", False):
+                    return False
+                latest["first_tray_notification_shown"] = True
+                should_show_balloon = True
+                return True
+
+            rt.update_config(_claim_first_notification)
+
+        if should_show_balloon and rt.tray_instance:
             try:
                 rt.tray_instance.show_balloon(
-                    title="Markdown to HTML",
+                    title="En segundo plano",
                     message="La aplicación sigue activa en la bandeja del sistema. Haz clic en el icono para abrirla.",
                 )
             except Exception:
                 pass
-            cfg["first_tray_notification_shown"] = True
-            rt.save_config(cfg)
         req.send_json({"status": "tray_preserved"})
         return
 
@@ -287,23 +396,157 @@ def _handle_post_adjust_window(req: AppRequestHandler, payload: Dict[str, Any]) 
 @router.post("/api/config")
 def _handle_post_config(req: AppRequestHandler, payload: Dict[str, Any]) -> None:
     rt = req._rt
-    config = rt.get_or_create_config()
+    validated_root_dir: Optional[str] = None
     if "root_dir" in payload and payload["root_dir"]:
         new_root = Path(payload["root_dir"]).resolve()
         try:
             new_root.mkdir(parents=True, exist_ok=True)
-            config["root_dir"] = str(new_root)
+            validated_root_dir = str(new_root)
         except Exception as e:
             req.send_json({"error": f"No se pudo crear la carpeta: {e}"}, status=400)
             return
-    if "auto_open" in payload:
-        config["auto_open"] = bool(payload["auto_open"])
-    if "system_tray_enabled" in payload:
-        config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
-    if "close_to_tray" in payload:
-        config["close_to_tray"] = bool(payload["close_to_tray"])
-    rt.save_config(config)
-    req.send_json(config)
+
+    validated_hotkeys: Dict[str, str] = {}
+    for hk_key in ("hotkey_open_app", "hotkey_convert_clipboard"):
+        if hk_key in payload:
+            raw_hk = payload[hk_key]
+            ok, reason, canonical = validate_hotkey("" if raw_hk is None else raw_hk)
+            if not ok:
+                req.send_json({"error": reason or "Combinación de atajo inválida."}, status=400)
+                return
+            validated_hotkeys[hk_key] = canonical
+
+    if validated_hotkeys:
+        current_cfg = rt.get_or_create_config()
+        eff_open = validated_hotkeys.get("hotkey_open_app", current_cfg.get("hotkey_open_app", ""))
+        eff_conv = validated_hotkeys.get(
+            "hotkey_convert_clipboard", current_cfg.get("hotkey_convert_clipboard", "")
+        )
+        if eff_open and eff_conv and eff_open.lower() == eff_conv.lower():
+            req.send_json(
+                {"error": "Ambos atajos globales no pueden usar la misma combinación."},
+                status=400,
+            )
+            return
+
+    def _apply_updates(config: Dict[str, Any]) -> None:
+        if validated_root_dir is not None:
+            config["root_dir"] = validated_root_dir
+        if "auto_open" in payload:
+            config["auto_open"] = bool(payload["auto_open"])
+        if "on_convert_action" in payload:
+            action = normalize_on_convert_action(payload["on_convert_action"])
+            config["on_convert_action"] = action
+            config["close_on_convert"] = action == "close"
+        elif "close_on_convert" in payload:
+            close_flag = bool(payload["close_on_convert"])
+            config["close_on_convert"] = close_flag
+            if close_flag:
+                config["on_convert_action"] = "close"
+            elif config.get("on_convert_action") == "close":
+                config["on_convert_action"] = "none"
+        if "read_code_aloud" in payload:
+            config["read_code_aloud"] = bool(payload["read_code_aloud"])
+        if "toc_max_level" in payload:
+            config["toc_max_level"] = normalize_toc_max_level(payload["toc_max_level"])
+        if "toc_collapsed" in payload:
+            config["toc_collapsed"] = bool(payload["toc_collapsed"])
+        if "output_font_size" in payload:
+            config["output_font_size"] = normalize_font_size(payload["output_font_size"])
+        if "wide_mode" in payload:
+            config["wide_mode"] = bool(payload["wide_mode"])
+        if "table_default_view" in payload:
+            config["table_default_view"] = normalize_table_view(payload["table_default_view"])
+        if "table_list_show_headers" in payload:
+            config["table_list_show_headers"] = bool(payload["table_list_show_headers"])
+        if "table_list_style" in payload:
+            config["table_list_style"] = normalize_table_list_style(payload["table_list_style"])
+        if "elements_sync_default" in payload:
+            config["elements_sync_default"] = bool(payload["elements_sync_default"])
+        if "code_wrap_default" in payload:
+            config["code_wrap_default"] = bool(payload["code_wrap_default"])
+        if "mermaid_show_source_default" in payload:
+            config["mermaid_show_source_default"] = bool(payload["mermaid_show_source_default"])
+        if "mermaid_fit_default" in payload:
+            config["mermaid_fit_default"] = bool(payload["mermaid_fit_default"])
+        if "system_tray_enabled" in payload:
+            config["system_tray_enabled"] = bool(payload["system_tray_enabled"])
+        if "close_to_tray" in payload:
+            config["close_to_tray"] = bool(payload["close_to_tray"])
+        if "global_hotkeys_enabled" in payload:
+            config["global_hotkeys_enabled"] = bool(payload["global_hotkeys_enabled"])
+        for hk_key, canonical in validated_hotkeys.items():
+            config[hk_key] = canonical
+        if "hotkey_convert_mode" in payload:
+            config["hotkey_convert_mode"] = normalize_hotkey_convert_mode(
+                payload["hotkey_convert_mode"]
+            )
+        if "start_with_windows" in payload:
+            config["start_with_windows"] = bool(payload["start_with_windows"])
+        if "shortcut_lnk_hotkey_enabled" in payload:
+            config["shortcut_lnk_hotkey_enabled"] = bool(payload["shortcut_lnk_hotkey_enabled"])
+        if "auto_cleanup_enabled" in payload:
+            config["auto_cleanup_enabled"] = bool(payload["auto_cleanup_enabled"])
+        if "max_library_size_mb" in payload or "cleanup_margin_mb" in payload:
+            safe_max_mb, safe_margin_mb = normalize_retention_settings(
+                payload.get(
+                    "max_library_size_mb",
+                    config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
+                ),
+                payload.get(
+                    "cleanup_margin_mb",
+                    config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
+                ),
+            )
+            config["max_library_size_mb"] = safe_max_mb
+            config["cleanup_margin_mb"] = safe_margin_mb
+
+    config = rt.update_config(_apply_updates)
+    integration_keys = {
+        "global_hotkeys_enabled",
+        "hotkey_open_app",
+        "hotkey_convert_clipboard",
+        "start_with_windows",
+        "shortcut_lnk_hotkey_enabled",
+    }
+    changed_keys = set(payload.keys()) & integration_keys
+    response_payload: Dict[str, Any] = dict(config)
+    if changed_keys and hasattr(rt, "sync_system_integrations"):
+        response_payload["runtime_status"] = rt.sync_system_integrations(config, changed_keys)
+    req.send_json(response_payload)
+
+
+@router.post("/api/cleanup-library")
+def _handle_post_cleanup_library(req: AppRequestHandler, payload: Dict[str, Any]) -> None:
+    rt = req._rt
+    config = rt.get_or_create_config()
+    root_dir = Path(config.get("root_dir", str(rt.DEFAULT_ROOT_DIR)))
+    dry_run = bool(payload.get("dry_run", False))
+    max_mb = payload.get(
+        "max_library_size_mb", config.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB)
+    )
+    margin_mb = payload.get(
+        "cleanup_margin_mb", config.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB)
+    )
+
+    summary = execute_retention_cleanup(
+        root_dir=root_dir,
+        max_size_mb=max_mb,
+        margin_mb=margin_mb,
+        dry_run=dry_run,
+        config=config,
+        save_config_fn=lambda c: _persist_recents_only(rt, c),
+        regenerate_catalog=True,
+        log_fn=log_debug,
+    )
+    if not dry_run and summary.deleted_count > 0:
+        log_debug(
+            f"POST /api/cleanup-library: eliminados {summary.deleted_count} documentos antiguos "
+            f"({summary.freed_mb:.2f} MB liberados, restante={summary.remaining_mb:.2f} MB)"
+        )
+    response_data = summary.to_dict()
+    response_data["recent_conversions"] = config.get("recent_conversions", [])
+    req.send_json(response_data)
 
 
 @router.post("/api/browse-folder")
@@ -314,8 +557,7 @@ def _handle_post_browse_folder(req: AppRequestHandler, _payload: Dict[str, Any])
     if chosen:
         chosen_p = Path(chosen).resolve()
         chosen_p.mkdir(parents=True, exist_ok=True)
-        config["root_dir"] = str(chosen_p)
-        rt.save_config(config)
+        rt.update_config(lambda latest: latest.__setitem__("root_dir", str(chosen_p)))
         log_debug(f"POST /api/browse-folder: nueva ruta raíz '{chosen_p}'")
         req.send_json({"chosen_path": str(chosen_p)})
     else:
@@ -341,6 +583,45 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
     root_dir = config.get("root_dir", str(rt.DEFAULT_ROOT_DIR))
     custom_title = payload.get("custom_title", "").strip() or None
     auto_open = payload.get("auto_open", config.get("auto_open", True))
+    read_code_aloud = bool(payload.get("read_code_aloud", config.get("read_code_aloud", False)))
+    toc_max_level = normalize_toc_max_level(
+        payload.get("toc_max_level", config.get("toc_max_level", DEFAULT_TOC_MAX_LEVEL))
+    )
+    toc_collapsed = bool(payload.get("toc_collapsed", config.get("toc_collapsed", False)))
+    output_font_size = normalize_font_size(
+        payload.get("output_font_size", config.get("output_font_size", DEFAULT_FONT_SIZE))
+    )
+    wide_mode = bool(payload.get("wide_mode", config.get("wide_mode", False)))
+    table_default_view = normalize_table_view(
+        payload.get("table_default_view", config.get("table_default_view", DEFAULT_TABLE_VIEW))
+    )
+    table_list_show_headers = bool(
+        payload.get(
+            "table_list_show_headers",
+            config.get("table_list_show_headers", DEFAULT_TABLE_LIST_SHOW_HEADERS),
+        )
+    )
+    table_list_style = normalize_table_list_style(
+        payload.get("table_list_style", config.get("table_list_style", DEFAULT_TABLE_LIST_STYLE))
+    )
+    elements_sync_default = bool(
+        payload.get(
+            "elements_sync_default",
+            config.get("elements_sync_default", DEFAULT_ELEMENTS_SYNC),
+        )
+    )
+    code_wrap_default = bool(
+        payload.get("code_wrap_default", config.get("code_wrap_default", DEFAULT_CODE_WRAP))
+    )
+    mermaid_show_source_default = bool(
+        payload.get(
+            "mermaid_show_source_default",
+            config.get("mermaid_show_source_default", DEFAULT_MERMAID_SHOW_SOURCE),
+        )
+    )
+    mermaid_fit_default = bool(
+        payload.get("mermaid_fit_default", config.get("mermaid_fit_default", DEFAULT_MERMAID_FIT))
+    )
 
     md_content = ""
     input_file = payload.get("file_path")
@@ -371,8 +652,40 @@ def _handle_post_convert(req: AppRequestHandler, payload: Dict[str, Any]) -> Non
             root_dir_str=root_dir,
             custom_title=custom_title,
             input_file_path=input_file,
+            read_code_aloud=read_code_aloud,
+            toc_max_level=toc_max_level,
+            toc_collapsed=toc_collapsed,
+            output_font_size=output_font_size,
+            wide_mode=wide_mode,
+            table_default_view=table_default_view,
+            table_list_show_headers=table_list_show_headers,
+            table_list_style=table_list_style,
+            elements_sync_default=elements_sync_default,
+            code_wrap_default=code_wrap_default,
+            mermaid_show_source_default=mermaid_show_source_default,
+            mermaid_fit_default=mermaid_fit_default,
         )
         rt.add_recent_conversion(res)
+
+        if config.get("auto_cleanup_enabled", False):
+            updated_cfg = rt.get_or_create_config()
+            cleanup = execute_retention_cleanup(
+                root_dir=Path(res["root_dir"]),
+                max_size_mb=updated_cfg.get("max_library_size_mb", DEFAULT_MAX_LIBRARY_SIZE_MB),
+                margin_mb=updated_cfg.get("cleanup_margin_mb", DEFAULT_CLEANUP_MARGIN_MB),
+                protected_filenames={res["filename"]},
+                dry_run=False,
+                config=updated_cfg,
+                save_config_fn=lambda c: _persist_recents_only(rt, c),
+                regenerate_catalog=True,
+                log_fn=log_debug,
+            )
+            res["cleanup"] = cleanup.to_dict()
+            if cleanup.deleted_count > 0:
+                log_debug(
+                    f"Retención automática: eliminados {cleanup.deleted_count} documentos antiguos "
+                    f"({cleanup.freed_mb:.2f} MB liberados, restante={cleanup.remaining_mb:.2f} MB)"
+                )
 
         elapsed_ms = (time.time() - t0) * 1000
         log_debug(
@@ -448,6 +761,6 @@ def _handle_post_delete_document(req: AppRequestHandler, payload: Dict[str, Any]
         filename=filename,
         file_path_str=file_path_str,
         config=config,
-        save_config_fn=rt.save_config,
+        save_config_fn=lambda c: _persist_recents_only(rt, c),
     )
     req.send_json(response_body, status=status_code)

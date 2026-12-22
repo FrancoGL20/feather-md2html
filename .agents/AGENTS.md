@@ -34,21 +34,23 @@ MarkdownToHTML_App/
 │   │   ├── ports.py           # Contratos de puertos (typing.Protocol): Config, Cache, Window, Clipboard, Dialog
 │   │   ├── compiler/          # Motor de compilación Markdown -> AST -> HTML
 │   │   │   ├── ast_nodes.py       # Nodos AST jerárquicos para listas anidadas y checklists
-│   │   │   ├── inline_parser.py   # Slugs, badges, atajos kbd, enlaces, código inline y resaltado sintáctico
+│   │   │   ├── inline_parser.py   # Slugs, badges, atajos kbd, enlaces, código inline y fachada highlight
 │   │   │   ├── markdown_parser.py # Analizador léxico/sintáctico de bloques, tablas, alertas y Mermaid
 │   │   │   ├── math_protector.py  # Tokenización defensiva LaTeX y ensamblaje MathJax 3 SVG offline
-│   │   │   └── title_detector.py  # Detección jerárquica de títulos (Frontmatter, H1-H3, Setext, negrita)
+│   │   │   ├── syntax_highlighter.py # Tokenizador léxico Zero-Bloatware multi-lenguaje y emisión line-safe
+│   │   │   └── title_detector.py  # Detección jerárquica de títulos (Frontmatter, H1-H6 fuera de código, Setext, negrita)
 │   │   └── services/          # Casos de uso de aplicación
 │   │       ├── catalog_service.py    # Generación de index.html, latest.html y eliminación segura
 │   │       ├── conversion_service.py # Orquestación de compilación y actualización de biblioteca
-│   │       └── lifecycle_service.py  # Estado encapsulado (AppLifecycleState) y bucle del watchdog
+│   │       ├── lifecycle_service.py  # Estado encapsulado (AppLifecycleState) y bucle del watchdog
+│   │       └── retention_service.py  # Cuota por tamaño con histéresis, escaneo rápido y purga de antiguos
 │   │
 │   ├── adapters/              # CAPA DE INFRAESTRUCTURA Y ADAPTADORES
 │   │   ├── http/              # Adaptador primario REST HTTP
 │   │   │   ├── router.py          # Enrutador declarativo GET/POST libre de cadenas if/elif
 │   │   │   └── handlers.py        # Controlador HTTP (AppRequestHandler)
 │   │   ├── storage/           # Adaptadores secundarios de persistencia en disco
-│   │   │   ├── config_repo.py     # Repositorio JSON (config.json, historial y purga de fantasmas)
+│   │   │   ├── config_repo.py     # Repositorio JSON thread-safe y atómico (config.json, config.json.bak, RLock, update_config, historial)
 │   │   │   ├── index_cache.py     # Caché inteligente .index_cache.json contra bloqueos de antivirus
 │   │   │   └── logger.py          # Registro defensivo de diagnósticos (debug_log.txt)
 │   │   └── os_win32/          # Adaptadores secundarios del Sistema Operativo Windows (ctypes/Win32)
@@ -71,16 +73,17 @@ MarkdownToHTML_App/
 │   ├── styles.css             # Sistema de diseño CSS3 y tokens Volcanic Amber
 │   └── app.js                 # Lógica reactiva cliente, Web Worker de latidos y comunicación API
 │
-├── tests/                     # Suite exhaustiva modular (140 tests con unittest nativo, zero-bloatware)
+├── tests/                     # Suite exhaustiva modular (237 tests con unittest nativo, zero-bloatware)
 │   ├── __init__.py            # Inicializador de paquete de pruebas
 │   ├── test_helpers.py        # Clases base aisladas en carpetas temporales y mocks
-│   ├── test_md_engine.py      # 68 tests: AST, llamadas, tablas, kbd, listas anidadas, slugify, mermaid, latex math, caché
-│   ├── test_app_api.py        # 27 tests: Endpoints REST GET/POST, router, modelos, assets, UI modular, tray y portapapeles
-│   ├── test_tray_manager.py   # 6 tests: Estructuras Win32, ciclo de vida del hilo, menús, callbacks y globo
-│   ├── test_window_geometry.py# 7 tests: Dimensiones responsivas de pantalla escritorio vs laptop
-│   ├── test_config_and_history.py # 9 tests: Configuración, límite de 10 ítems, purga de fantasmas y recarga selectiva
-│   ├── test_installer_and_distribution.py # 15 tests: Integridad del instalador, accesos directos y portabilidad
-│   └── test_security.py       # 5 tests: Traversal defense en /assets/, protección y XSS
+│   ├── test_md_engine.py      # 127 tests: AST, llamadas, tablas, kbd, listas anidadas, code wrap, syntax lexer, slugify, mermaid, latex math, caché
+│   ├── test_app_api.py        # 54 tests: Endpoints REST GET/POST, router, modelos, assets, UI modular, tray, portapapeles, retención y concurrencia en /api/config y /api/shutdown
+│   ├── test_retention_service.py # 9 tests: Retención por tamaño con histéresis, protección de archivo nuevo, caché y catálogo
+│   ├── test_tray_manager.py   # 7 tests: Estructuras Win32, ciclo de vida del hilo, menús, callbacks y globo
+│   ├── test_window_geometry.py# 9 tests: Dimensiones responsivas de pantalla escritorio vs laptop
+│   ├── test_config_and_history.py # 16 tests: Configuración, retención saneada, límite de 10 ítems, purga de fantasmas, recarga selectiva, concurrencia multi-hilo, recuperación desde config.json.bak y protección ante io_error
+│   ├── test_installer_and_distribution.py # 9 tests: Integridad del instalador, accesos directos y portabilidad
+│   └── test_security.py       # 6 tests: Traversal defense en /assets/, protección y XSS en código resaltado
 │
 ├── assets/
 │   ├── app_icon.ico           # Icono multi-resolución en formato nativo Windows ICO (256x256)
@@ -91,7 +94,7 @@ MarkdownToHTML_App/
 │
 ├── config.template.json       # Plantilla limpia rastreada en Git para inicialización
 ├── config.json                # Configuración persistente local (en .gitignore, aislada de Git)
-├── run_tests.py               # Ejecutor maestro de suite integral (140 tests)
+├── run_tests.py               # Ejecutor maestro de suite integral (237 tests)
 ├── verify_app.py              # Suite de pruebas de humo rápidas (10 checks automatizados)
 ├── run.bat                    # Lanzador rápido por lotes de Windows (1 clic)
 ├── launch.vbs                 # Lanzador secundario silencioso en VBScript
@@ -153,15 +156,19 @@ El parser implementa un compilador de un solo paso que procesa el documento lín
    - Detecta delimitadores iniciales `---` al comienzo del documento.
    - Extrae pares clave-valor (`title`, `name`, etc.) para nombrar automáticamente el documento.
 2. **Encabezados (`H1` a `H6`):**
-   - El primer `# Encabezado 1` encontrado se adopta como título del documento si no se especificó un título custom o YAML frontmatter.
+   - El primer `# Encabezado 1` encontrado fuera de bloques de código se adopta como título del documento si no se especificó un título custom o YAML frontmatter. Si no existe H1, se evalúan H2 a H6 legítimos fuera de código. Cualquier línea o comentario `# ...` dentro de bloques cercados (``` o ~~~) es estrictamente ignorado. En caso de no existir ningún encabezado fuera de código, se recurre a la línea en negrita o primeras palabras del texto.
    - Se asignan slugs sanitizados mediante `slugify()` a cada encabezado para habilitar anclajes intra-documento (`#slug`).
 3. **Alertas / Callouts Estilo GitHub & Apple HIG (`markdown_parser.py` + `templates/icons.py`):**
    - Reconoce la sintaxis `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`.
    - Genera contenedores con bordes temáticos diferenciados e inyecta iconos vectoriales SVG nativos sin peticiones de red.
-4. **Bloques de Código y Sintaxis (`inline_parser.py`):**
-   - Bloques delimitados por triple tilde invertida ```lang.
-   - Cabecera con nombre del lenguaje en mayúsculas y botón táctil **"Copiar"** con feedback en tiempo real.
-   - Resaltado sintáctico offline para palabras clave de `Python`, `JavaScript`, `JSON`, `PowerShell`, `Groovy`, `Gherkin` y bloques `diff` (líneas verdes `+` y rojas `-`).
+4. **Bloques de Código y Resaltado Sintáctico (`syntax_highlighter.py`, `inline_parser.py` y `document.css`):**
+   - Bloques delimitados por triple tilde invertida ```lang o tildes ~~~lang de cualquier longitud.
+   - Cabecera con nombre del lenguaje en mayúsculas y grupo de acciones (`.code-actions`) que incluye botón interactivo **"Ajuste"** (Wrap) y botón táctil **"Copiar"** con feedback en tiempo real.
+   - **Ajuste de Línea Inteligente (Smart Code Wrap) Activo por Defecto:** Los bloques de código se ajustan al ancho del contenedor por límites de palabra (`white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; overflow-x: hidden; tab-size: 4;`), evitando cortes arbitrarios a mitad de palabra y barras de scroll horizontal molestas.
+   - **Alternancia Dinámica de Modo (Toggle):** El botón "Ajuste" permite al usuario alternar entre modo wrap y modo scroll horizontal (`white-space: pre; overflow-x: auto;`) de forma instantánea sin recargas de página.
+   - **Gutter Dedicado, Guía Vertical y Sangría Colgante Exacta (`wrappingIndent: "same"`):** Cada `.code-line` mide su sangría inicial (`measureLeadingIndentCols` con aislamiento defensivo `.code-indent-box` para mezclas tab+espacio) y alinea sus filas envueltas exactamente debajo del primer carácter de la línea original (`--indent-safe: min(calc(var(--indent-cols, 0) * 1ch), 52%)`). Las continuaciones muestran en el gutter izquierdo de `28px` una guía punteada sutil y micro-codo en gris pizarra tenue (`#94a3b8` al 20%–34% de opacidad), además de una guía vertical de `1px` en la sangría para líneas indentadas y un realce suave de bloque lógico al pasar el cursor (`:hover`).
+   - **Inmunidad en Selección y Copiado Manual (`Ctrl+C`):** Tanto los indicadores del gutter como las guías verticales residen en capas CSS (`background-image`) fuera del DOM de texto. Adicionalmente, un manejador `copy` en `.code-block pre` (`extractSelectedCodeLines`) reconstruye el rango seleccionado `.code-line` por `.code-line`, garantizando que la selección manual con ratón o el botón "Copiar" jamás rompan una línea envuelta en dos ni pierdan tabulaciones o líneas en blanco.
+   - **Tokenizador Léxico Multi-Lenguaje Zero-Bloatware (`syntax_highlighter.py`):** Resaltado estático en una sola pasada sobre texto crudo previo al escape HTML (`_emit_line_safe` cierra y reabre `<span>` en cada salto `\n` para compatibilidad absoluta con `initCodeBlocks()`), con texto base neutro (`var(--code-block-text)`) en `.code-block .code-line .code-text` y paleta semántica de alto contraste (`.tok-kw`, `.tok-step`, `.tok-str`, `.tok-comment`, `.tok-num`, `.tok-const`, `.tok-type`, `.tok-fn`, `.tok-tag`, `.tok-attr`, `.tok-var`, `.tok-op`, `.tok-diff-add`, `.tok-diff-del`). Soporta **Gherkin** (EN/ES, `@tags`, secciones, pasos, `<placeholders>`, DocStrings, tablas), **Groovy** (`gradle`/`jenkinsfile`/`katalon`, GStrings `${...}`, anotaciones, comentarios multilínea), **Python** (`f-strings`), **JavaScript/TypeScript**, **Java**, **Kotlin**, **C#**, **Go**, **Rust**, **C/C++**, **PHP**, **Ruby**, **PowerShell** (cmdlets/variables/flags sin falsos positivos en rutas), **Bash/Shell**, **Batch**, **SQL**, **JSON/JSONC**, **YAML**, **TOML**, **INI/Properties**, **HTML/XML**, **CSS/SCSS**, **Dockerfile**, **HTTP**, **GraphQL**, **Markdown** y **Diff**, junto con sus alias comunes.
 5. **Tablas Responsivas (`markdown_parser.py`):**
    - Detecta filas delimitadas por barras verticales `|` y separadores de alineación (`:---`, `:---:`, `---:`).
    - Envuelve la tabla en un contenedor `.table-container` con `overflow-x: auto` y sombreado zebra striping.
@@ -171,6 +178,8 @@ El parser implementa un compilador de un solo paso que procesa el documento lín
    - Algoritmo de árbol basado en pila (`ListNode`, `ItemNode`) que detecta sangría relativa (2, 3 o 4 espacios / tabulaciones) y anida semánticamente las sublistas dentro del `<li>` padre.
    - Sangría visual a la derecha (`padding-left: 1.7rem` en base y `1.5rem` adicional en cada subnivel) y marcadores jerárquicos de viñetas (`disc` -> `circle` -> `square`) y numeración (`decimal` -> `lower-alpha` -> `lower-roman`).
    - Respeto a líneas de continuación sangradas dentro de un mismo elemento de lista.
+   - **Bloques Cercados Anidados en Listas:** Soporte integral para bloques de código cercados (delimitados por ``` o ~~~), diagramas Mermaid y fórmulas MathJax embebidos dentro de un elemento de lista. La continuidad semántica y numeración de la lista se preserva sin fragmentar el bloque en múltiples `<ol>`/`<ul>` ni duplicar etiquetas `start`.
+   - **Desangrado Inteligente de Fences (`strip_fence_indent`):** Remueve de forma determinista hasta `N` espacios iniciales del bloque de código alineado con el ítem padre, preservando de manera intacta la sangría relativa del código dentro de las etiquetas `<pre><code>` (semántica CommonMark).
 7. **Formateo en Línea (Inline) y Anclajes (`inline_parser.py`):**
    - Código en línea `` `código` `` (protegido con tokens antes de parsear estilos de texto para evitar colisiones).
    - Atajos de teclado `[[kbd:Ctrl+C]]` -> `<kbd>Ctrl+C</kbd>`.
@@ -181,11 +190,14 @@ El parser implementa un compilador de un solo paso que procesa el documento lín
    - Badges de estado automáticos: `[PASS]`, `[FAIL]`, `[WARN]`, `[INFO]`, `[OK]`, `[ERROR]`.
 8. **Diagramas Mermaid 100% Offline e Interactivos (`markdown_parser.py` + `templates/scripts/mermaid_client.js`):**
    - Detección automática de bloques delimitados por ```mermaid.
-   - Construcción de tarjeta interactiva en tema Volcanic Amber con cabecera en mayúsculas `DIAGRAMA MERMAID`, icono SVG vectorial, botón táctil **"Ver código" / "Ocultar código"** y botón **"Copiar"** (con feedback en tiempo real `"✓ Copiado"`).
+   - Construcción de tarjeta interactiva en tema Volcanic Amber con cabecera en mayúsculas `DIAGRAMA MERMAID`, icono SVG vectorial, menú desplegable táctil **"Exportar ▾"** (SVG, PNG, JPG), botón táctil **"Ver código" / "Ocultar código"** y botón **"Copiar"** (con feedback en tiempo real `"✓ Copiado"`).
+   - **Exportación Multi-formato de Alta Resolución (SVG, PNG, JPG):** Cada diagrama permite abrir la imagen en una nueva pestaña (`window.open`) o descargarla a disco en 1 clic. El renderizado ráster implementa escala adaptativa (`4x` en diagramas grandes o complejos, `3x` estándar) con fondo adaptado al tema activo (`#111114` oscuro / `#ffffff` claro) para garantizar legibilidad perfecta y calidad Ultra-HD / 300 DPI.
    - Contenedor SVG centrado responsivo con soporte para temas claro/oscuro dinámicos.
    - Runtime embebido offline: `assets/mermaid.min.js` (Mermaid 11.x) se inyecta de forma autónoma en el documento HTML únicamente cuando existen diagramas Mermaid, garantizando documentos autocontenidos y portables sin conexiones remotas ni dependencias de red.
    - Sincronización en caliente con el botón de alternancia de tema (`toggleTheme()` re-renderiza con la paleta `dark` o `default`).
-   - Manejo defensivo de errores sintácticos con alerta visual y auto-despliegue del código fuente.
+   - Auto-reparación defensiva de sintaxis (Self-Healing): El analizador sintáctico normaliza previamente patrones no estándar comunes como flechas gruesas invertidas (`<==|` -> `<==>|`), flechas delgadas invertidas (`<--|` -> `<-->|`), flechas independientes sin punta hacia adelante (` <== ` -> ` <==> `, ` <-- ` -> ` <--> `) y flechas entre comillas (`<== "..." ==` -> `<== "..." ==>`), garantizando que diagramas de topología de red o flujos intuitivos se compilen sin fallos.
+   - Tolerancia a fallos y reintento en caliente en cliente JS: En caso de que un diagrama arroje una excepción sintáctica en `mermaid.render()`, el cliente JavaScript ejecuta `autoRepairMermaid()` e intenta compilar la versión auto-reparada (`-repaired`) antes de emitir cualquier aviso visual.
+   - Manejo defensivo de errores sintácticos con alerta visual y auto-despliegue del código fuente en caso de fallo irrecuperable.
    - En documentos sin diagramas Mermaid, se omite completamente el bundle de scripts (Zero-Bloatware), preservando un tamaño de archivo mínimo (< 50 KB) y tiempos de compilación de < 20 ms.
 9. **Fórmulas Matemáticas LaTeX 100% Offline y Vectoriales (`math_protector.py` + `math_engine.py`):**
    - Módulo desacoplado en `md2html/core/compiler/math_protector.py` (con fachada en `math_engine.py`): encapsula la detección, tokenización defensiva, inyección de runtime y estilos tipográficos matemáticos (`md2html/templates/styles/math.css`).
@@ -198,30 +210,43 @@ El parser implementa un compilador de un solo paso que procesa el documento lín
    - Sincronización automática de tema: al usar vectores SVG con `currentColor`, las fórmulas se adaptan inmediatamente a los temas claro (`#0f172a`) y oscuro Volcanic Amber (`#f8fafc`).
    - Cero Bloatware: en documentos sin expresiones matemáticas, se omite por completo el bundle de MathJax, manteniendo documentos de < 50 KB y compilación < 20 ms.
 
-### 4.2. Barra de Navegación Cruzada (Cross-Document Navigation Bar)
+### 4.2. Barra de Navegación Cruzada y Silenciado para Edge "Leer en voz alta" (`Read Aloud`)
 
 En cada archivo HTML generado (`md2html/templates/html/document.html`), se inyecta una barra flotante en la cabecera:
 
 ```html
-<nav class="top-nav-bar" aria-label="Navegación de biblioteca">
-  <div class="nav-links-group">
-    <a href="./index.html" class="nav-pill-btn" title="Ir al catálogo de todos los archivos generados">
-      <!-- Icono SVG Carpeta -->
-      <span>Índice de Documentos</span>
-    </a>
-    <a href="./latest.html" class="nav-pill-btn" title="Ir a la página más nueva creada">
-      <!-- Icono SVG Rayo -->
-      <span>Más Reciente</span>
-    </a>
+<nav class="top-nav-bar" aria-hidden="true">
+  <div class="top-nav-inner">
+    <div class="nav-links-group">
+      <a href="./index.html" class="nav-pill-btn" title="Ir al catálogo de todos los archivos generados">
+        <!-- Icono SVG Carpeta -->
+        <span class="ui-text" data-ui-text="Índice de Documentos"></span>
+      </a>
+      <a href="./latest.html" class="nav-pill-btn" title="Ir a la página más nueva creada">
+        <!-- Icono SVG Rayo -->
+        <span class="ui-text" data-ui-text="Más Reciente"></span>
+      </a>
+    </div>
+    <div class="nav-actions-group">
+      <!-- Botón Código: Omitido / Código: Legible (inyectado solo si has_code=True) -->
+      <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
+        <!-- Iconos Sol/Luna -->
+        <span class="ui-text" data-ui-text="Tema"></span>
+      </button>
+    </div>
   </div>
-  <button class="theme-toggle-btn" id="theme-btn" onclick="toggleTheme()" title="Alternar tema claro/oscuro">
-    <!-- Iconos Sol/Luna -->
-    <span>Tema</span>
-  </button>
 </nav>
 ```
 
 Esta barra permite que el usuario navegue bidireccionalmente entre el documento actual, la biblioteca completa y el documento más nuevo sin necesidad de abrir el Explorador de archivos ni la app de escritorio.
+
+**Estrategia de Silenciado para Lector en Voz Alta (`Ctrl+Shift+U` en Microsoft Edge):**
+Dado que el motor *Leer en voz alta* de Edge sobre archivos locales (`file:///`) recorre directamente los nodos `#text` del DOM e ignora con frecuencia `aria-hidden="true"` sobre texto ordinario:
+1. **Cero nodos de texto DOM (`.ui-text`):** Los textos de interfaz se mueven al atributo `data-ui-text="..."` (escapado con `escape_attr()` en `inline_parser.py`) y se renderizan mediante CSS `::after` (`content: attr(data-ui-text); content: attr(data-ui-text) / "";`), combinados con `aria-hidden="true"` y `user-select: none`.
+2. **Zonas silenciadas por diseño:** Barra superior (`.top-nav-bar`), metadatos del encabezado (`.header-meta`: `~N min de lectura`, palabras y fecha), índice lateral (`.toc-rail`), cabecera de bloques de código (`.code-header`: lenguaje, *Ajuste*, *Copiar*, *✓ Copiado*), cabecera/menú/carga de Mermaid (`.mermaid-header`, `.mermaid-export-menu`, `.mermaid-loading`) y pie de página (`<footer>`). El título `<h1>`, párrafos, listas, alertas, tablas y código inline permanecen legibles.
+3. **Lectura opcional y alternable de bloques de código (`read_code_aloud`):**
+   - La configuración persistente `"read_code_aloud"` en `config.template.json` / `config.json` (por defecto `false`) controla si `<pre><code>` se compila silenciado (`silence_highlighted_code()` + `aria-hidden="true"`, preservando clases `.tok-*`, tabulaciones `&#9;` y copia con `getCodeLineText()`) o con nodos `#text` legibles/seleccionables.
+   - En documentos con bloques de código (`has_code=True`), la barra superior incluye el botón interactivo **Código: Omitido / Código: Legible** (`toggleCodeReadAloud()` / `setLineCodeReadability()`) para alternar en vivo en el navegador sin recargar la página.
 
 ### 4.3. Catálogo Cronológico Dinámico (`index.html`) y Sistema de Caché de Metadatos
 
@@ -250,6 +275,14 @@ Para garantizar portabilidad y autocontención absoluta sin vulnerar la premisa 
 3. **Decodificación Segura (Anti-XSS):** Los datos fuente del diagrama se almacenan en un `<div id="raw-..." style="display: none;">` escapado con `html.escape()`. El controlador cliente en JavaScript (`md2html/templates/scripts/mermaid_client.js`) lee `.textContent`, el cual es decodificado de forma nativa por el DOM sin ejecutar etiquetas `<script>` maliciosas.
 4. **Sincronización Bidireccional de Tema:** Cuando el usuario alterna entre tema oscuro y claro (`toggleTheme()`), se invoca automáticamente `renderMermaidDiagrams()`, la cual reinicializa Mermaid con `theme: 'dark'` o `theme: 'default'` y recompila los SVGs en caliente.
 5. **Aislamiento en Impresión:** La regla `@media print` oculta los botones de acción y el visor de código fuente, preservando únicamente el diagrama SVG centrado y limpio para generación de PDFs o impresión en papel.
+6. **Auto-Recuperación y Resiliencia en Doble Capa (Self-Healing Engine):**
+   - **Capa de Compilador Python (`sanitize_mermaid_code` en `markdown_parser.py`):** Normaliza de forma preventiva flechas gruesas y delgadas no válidas hacia la sintaxis estándar bidireccional (`<==>` y `<-->`), asegurando que el código inyectado en los contenedores `raw-*` y `source-*` sea válido.
+   - **Capa de Cliente JavaScript (`autoRepairMermaid` en `mermaid_client.js`):** Proporciona un mecanismo de reintento dinámico. Si la invocación a `mermaid.render()` falla, aplica la corrección sobre el código fuente y reintenta con un identificador `-repaired`, inyectando el SVG final de manera completamente transparente al usuario.
+7. **Motor de Exportación Multi-formato a Máxima Resolución (`exportMermaidDiagram` en `mermaid_client.js`):**
+   - **Formato SVG (Vectorial Infinito):** Clona el nodo SVG del DOM, inyecta un `<rect>` de fondo con el color del tema actual (`#111114` oscuro / `#ffffff` claro) y serializa a cadena XML creando un `Blob` de tipo `image/svg+xml;charset=utf-8`.
+   - **Formatos Ráster PNG y JPG:** Emplea un `<canvas>` en memoria con factor de escala adaptativo (`4x` para diagramas con dimensiones `>= 1000px` o área `>= 800,000 px²`, y `3x` para diagramas estándar) y un límite defensivo de 12,000 px. Dibuja el fondo sólido y renderiza el SVG a calidad Ultra-HD / 300 DPI (`canvas.toBlob(...)` con calidad 0.95 en JPG).
+   - **Apertura Directa en Nueva Pestaña:** Invoca `window.open(blobUrl, '_blank')` sin requerir que la imagen se guarde en disco con anterioridad, permitiendo inspeccionar, hacer zoom o copiar la imagen en una pestaña independiente al instante.
+   - **Descarga con 1 Clic:** Despacha una descarga local limpia con nomenclatura sanitizada (`[titulo-documento]-[id-diagrama].[formato]`).
 
 ---
 
@@ -266,7 +299,7 @@ El estado de ejecución reside encapsulado en `AppLifecycleState` (`md2html/core
 2. **Latidos Inmunes a Throttling vía Web Worker:** En el frontend (`ui/app.js`), los temporizadores de la ventana principal (`setInterval`) son throttled por Chromium al minimizar. La app lanza un **Web Worker en segundo plano** mediante Blob URL que emite peticiones `POST /api/heartbeat` continuas cada 3.5 segundos sin ser ralentizado.
 3. **Reactivación Inmediata por Eventos:** Al volver a enfocar la ventana (`focus`, `visibilitychange`, `pointerdown`), el frontend sincroniza inmediatamente el estado y reactiva la comunicación.
 4. **Flags Anti-Throttling en Chromium:** Al lanzar Edge/Chrome (`md2html/adapters/os_win32/browser_launcher.py`) se agregan los modificadores `--disable-background-timer-throttling`, `--disable-backgrounding-occluded-windows` y `--disable-renderer-backgrounding`.
-5. **Apagado Rápido y Limpio (`/api/shutdown`):** Al cerrar la ventana (`pagehide` y `beforeunload`), el navegador despacha un `navigator.sendBeacon('/api/shutdown')` que finaliza el proceso `pythonw.exe` de inmediato sin dejar procesos huérfanos (salvo que esté activo el modo System Tray). Si el usuario recarga la página (F5), la nueva conexión cancela automáticamente el apagado en el periodo de gracia.
+5. **Apagado Rápido y Limpio (`/api/shutdown`):** Al cerrar la ventana (`pagehide` y `beforeunload`), `ui/app.js` deduplica ambos eventos mediante `shutdownNotified` (reiniciado en `pageshow`) para despachar un único `navigator.sendBeacon('/api/shutdown')` que finaliza el proceso `pythonw.exe` de inmediato sin dejar procesos huérfanos (salvo que esté activo el modo System Tray). En el backend, `_handle_post_shutdown` reclama `first_tray_notification_shown` de forma atómica vía `update_config()` para emitir el globo inicial como máximo una vez. Si el usuario recarga la página (F5), la nueva conexión cancela automáticamente el apagado en el periodo de gracia.
 6. **Reintentos Transparentes en el Cliente:** Las llamadas críticas del frontend implementan `fetchWithRetry` con reintento automático y backoff de 350ms para absorber cualquier transición de reposo de sockets tras largos periodos de inactividad.
 
 7. **Estado "Reconectando..." con periodo de gracia:** el Worker de latidos usa URL absoluta (`location.origin`; las URLs relativas no se resuelven en Workers Blob) y reporta sus resultados al hilo principal. La UI solo muestra "Reconectando..." tras 20 s sin ningún latido exitoso, reintenta cada 1.5 s y concede nueva gracia al despertar (`focus`, `visibilitychange`, `pageshow`, `resume`, `online`). `pagehide` con `persisted` (congelación) no notifica cierre.
@@ -274,6 +307,11 @@ El estado de ejecución reside encapsulado en `AppLifecycleState` (`md2html/core
 9. **Auto-reparación del System Tray:** un `WM_TIMER` (15 s) verifica el icono con `NIM_MODIFY` y lo re-registra si Explorer lo descartó.
 10. **Diagnóstico de muertes silenciosas:** `faulthandler` (`crash_native.txt`), `threading.excepthook`, `atexit` y latido de vida del watchdog (cada 10 min) en `debug_log.txt`; `serve_forever()` se reanuda si termina sin apagado intencional.
 11. **Inmunidad del Watchdog ante presencia del System Tray:** `run_watchdog_loop` evalúa activamente `tray_instance.is_running`. Si la ventana Chromium se cierra o no se reciben latidos web, pero el System Tray está habilitado y su bucle Win32 está en ejecución, el watchdog **nunca fuerza el apagado del servidor** (ni por el timeout inicial de 120s ni por el umbral de inactividad de 180s). El proceso en segundo plano se mantiene vivo indefinidamente hasta que el usuario solicite explícitamente "Salir completamente" desde el menú contextual.
+12. **Persistencia Atómica y Thread-Safe de Configuración (`config_repo.py` + `ui/app.js`):**
+    - `JsonConfigRepository` serializa todas las operaciones (`get_or_create_config`, `save_config`, `update_config`, `add_recent_conversion`) mediante `threading.RLock`.
+    - Toda escritura usa `_atomic_write_json` (archivo temporal único en el mismo directorio + `flush()`/`fsync()` + `os.replace()` con reintentos breves ante bloqueos transitorios de Windows) y mantiene un respaldo rotativo atómico `config.json.bak` más copia en memoria `_last_known_good`.
+    - Lecturas sin cambios omiten escrituras a disco (*dirty tracking*). Errores transitorios de E/S (`io_error`) nunca sobrescriben `config.json` con valores por defecto; ante JSON corrupto (`corrupt`) se intenta recuperar primero desde `config.json.bak`, registrando todo en `debug_log.txt` (`log_debug`).
+    - Las mutaciones HTTP *read-modify-write* (`/api/config`, `/api/shutdown`, `/api/browse-folder`, y `_persist_recents_only` para historial/eliminación/retención) pasan obligatoriamente por `update_config(updater)`. En el frontend (`ui/app.js`), `postConfigPatch()` serializa los guardados y protege contra respuestas obsoletas de `loadConfig()`.
 
 ### 5.2. Interoperabilidad de Módulos y Estado Único (`__main__` vs `app`)
 
@@ -306,9 +344,11 @@ El despacho de rutas se realiza mediante la tabla declarativa `HttpRouter` en `m
 | `/styles.css` | `GET` | Sirve la hoja de estilos del sistema de diseño | Ninguno | Hoja CSS (`ui/styles.css`) |
 | `/app.js` | `GET` | Sirve el controlador cliente de la aplicación | Ninguno | Script JS (`ui/app.js`) |
 | `/assets/<file>` | `GET` | Sirve iconos, imágenes y runtimes estáticos | Ruta relativa en URL | Binario (`image/png`, `application/javascript`, etc.) |
-| `/api/config` | `GET` | Obtiene la configuración actual | Ninguno | `{ root_dir, auto_open, recent_conversions }` |
-| `/api/config` | `POST` | Actualiza la configuración persistente | `{ root_dir?: string, auto_open?: bool }` | Objeto `config` actualizado |
-| `/api/convert` | `POST` | Compila Markdown y actualiza la biblioteca | `{ text?: string, file_path?: string, custom_title?: string, auto_open?: bool }` | `{ success, file_path, file_url, filename, title, index_url, latest_url, words, reading_time }` |
+| `/api/config` | `GET` | Obtiene la configuración actual | Ninguno | `{ root_dir, auto_open, close_on_convert, read_code_aloud, auto_cleanup_enabled, max_library_size_mb, cleanup_margin_mb, recent_conversions }` |
+| `/api/config` | `POST` | Actualiza la configuración persistente | `{ root_dir?: string, auto_open?: bool, close_on_convert?: bool, read_code_aloud?: bool, system_tray_enabled?: bool, close_to_tray?: bool, auto_cleanup_enabled?: bool, max_library_size_mb?: int, cleanup_margin_mb?: int }` | Objeto `config` actualizado |
+| `/api/library-stats` | `GET` | Obtiene el conteo y tamaño total de los documentos HTML en `root_dir` | Ninguno | `{ doc_count, total_bytes, total_mb, total_size_label }` |
+| `/api/cleanup-library` | `POST` | Previsualiza o ejecuta limpieza de documentos HTML antiguos por tamaño con histéresis | `{ dry_run?: bool, max_library_size_mb?: int, cleanup_margin_mb?: int }` | `{ dry_run, exceeded, deleted_count, freed_bytes, freed_mb, deleted_filenames, remaining_count, remaining_bytes, remaining_mb, recent_conversions }` |
+| `/api/convert` | `POST` | Compila Markdown, actualiza biblioteca y aplica retención si `auto_cleanup_enabled` | `{ text?: string, file_path?: string, custom_title?: string, auto_open?: bool, read_code_aloud?: bool }` | `{ success, file_path, file_url, filename, title, index_url, latest_url, words, reading_time, cleanup? }` |
 | `/api/browse-folder`| `POST` | Abre el selector de carpetas nativo de Windows | Ninguno | `{ chosen_path: string \| null }` |
 | `/api/browse-file` | `POST` | Abre el selector de archivos `.md` nativo de Windows | Ninguno | `{ file_path: string \| null, filename: string \| null }` |
 | `/api/open-file` | `POST` | Abre una URL o archivo en el navegador predeterminado | `{ url: string }` | `{ status: "opened" }` |
@@ -318,23 +358,22 @@ El despacho de rutas se realiza mediante la tabla declarativa `HttpRouter` en `m
 | `/api/adjust-window` | `POST` | Ajusta y centra nativamente el tamaño de la ventana según la resolución de la pantalla | `{ screen_w?: number, screen_h?: number }` | `{ success: bool, target_w, target_h, pos_x, pos_y }` |
 | `/api/heartbeat` | `POST` | Refresca el temporizador del watchdog | Ninguno | `{ status: "alive" }` |
 | `/api/shutdown` | `POST` | Notifica cierre inminente de la ventana del navegador (preserva el servidor en segundo plano si está en modo tray) | `{ delay?: number, reason?: string, force?: bool }` | `{ status: "scheduled" \| "tray_preserved", delay?: number }` |
+| `/api/close-window` | `POST` | Cierra la ventana activa Chromium enviando el mensaje Win32 `WM_CLOSE` (preserva el System Tray y servidor en segundo plano) | Ninguno | `{ success: bool, closed: bool }` |
 | `/api/open-app` | `POST` | Restaura o relanza la ventana de la app desde el System Tray o instancia previa | Ninguno | `{ status: "opened" }` |
 | `/api/quit-app` | `POST` | Finaliza limpiamente el System Tray y el servidor HTTP por completo | Ninguno | `{ status: "quitting" }` |
 | `/api/clipboard` | `GET`/`POST` | Obtiene el texto plano/Markdown del portapapeles de Windows vía Win32 API (cero avisos de permisos) | Ninguno | `{ text: string, length: number }` |
 | `/api/logs` | `GET` | Obtiene las líneas más recientes del archivo de registro `debug_log.txt` | Ninguno | `{ logs: string[] }` |
 | `/api/open-logs` | `POST` | Abre el archivo `debug_log.txt` en el Bloc de notas o editor nativo de Windows | Ninguno | `{ status: "opened" }` |
 
-### 5.4. Dimensionamiento Dinámico Adaptativo y Control Nativo de Ventana (`md2html/adapters/os_win32/window_manager.py`)
+### 5.4. Dimensionamiento Fijo Universal DPI-Aware y Control Nativo de Ventana (`md2html/adapters/os_win32/window_manager.py`)
 
-La aplicación detecta dinámicamente la resolución y escala de la pantalla activa mediante `user32.GetSystemMetrics` y `SetProcessDpiAwareness`:
+Para evitar variaciones de layout entre monitores o escalados de Windows (`100%`, `125%`, `150%`, `200%`), la aplicación utiliza un tamaño lógico fijo universal (`FIXED_WINDOW_WIDTH = 840`, `FIXED_WINDOW_HEIGHT = 590` DIPs):
 
-1. **Monitor Grande de Escritorio ($\ge 1600\text{px}$, ej. 1920x1080, 2K, 4K):**
-   - Inicia con dimensiones compactas (`750x680px`), centrada en pantalla para facilitar el trabajo lado a lado con editores de código o navegadores.
-2. **Laptop o Pantalla Mediana/Pequeña ($< 1600\text{px}$, ej. 1366x768, 1280x720, 1536x864):**
-   - Inicia con tamaño amplio y cómodo (`85%` del ancho y `86%` del alto disponible), garantizando lectura fluida sin solaparse con la barra de tareas.
-3. **Control Nativo Win32 contra Cache de Estado Maximizado:**
-   - Para prevenir que Microsoft Edge recuerde un estado maximizado previo, un hilo en segundo plano localiza la ventana de la app (`find_and_adjust_app_window`), invoca `ShowWindow(hwnd, SW_RESTORE)` y aplica las coordenadas exactas con `SetWindowPos`.
-   - La interfaz cliente (`ui/app.js`) reporta sus métricas reales vía `POST /api/adjust-window` al inicializar para sincronizar entornos multimonitor.
+1. **Tamaño Fijo Centrado en Área Útil Lógica:**
+   - `get_fixed_window_geometry()` (expuesto también mediante el alias retrocompatible `get_dynamic_window_geometry()`) consulta el área útil lógica (`rcWork / scale`) del monitor principal y abre siempre una ventana compacta de `840×590` píxeles lógicos centrada en pantalla (con clamp defensivo únicamente si una pantalla tuviera un área útil inferior a `864×638` DIPs).
+2. **Escalado Físico por Ventana (`GetDpiForWindow` / `GetDpiForMonitor`):**
+   - Dado que el proceso Python activa `SetProcessDpiAwareness(2)`, `find_and_adjust_app_window()` invoca `ShowWindow(hwnd, SW_RESTORE)` para ignorar estados maximizados cacheados por Edge/Chrome y multiplica los `840×590` DIPs por el factor de escala real del monitor donde abrió la ventana antes de ejecutar `SetWindowPos`.
+   - El cliente web (`ui/app.js`) no recalcula ni redimensiona la ventana por porcentajes de `window.screen.availWidth`, evitando condiciones de carrera entre JS y Win32.
 
 ### 5.5. Arquitectura de Portapapeles Nativo y Persistencia de Origen (Zero-Prompts)
 
@@ -408,10 +447,10 @@ La interfaz SPA está desacoplada en tres módulos limpios bajo `ui/` sin librer
 1. **Cabecera de Marca con Indicador de Estado:**
    - Logotipo con radio de curvatura squircle.
    - Píldora de estado con luz verde palpitante y texto *"Motor Activo"*.
-2. **Panel de Ajustes de Carpeta Raíz y Bandeja:**
+2. **Panel de Ajustes de Carpeta Raíz, Bandeja y Preferencias (Engrane):**
    - Muestra la ruta actual truncada limpiamente con tipografía monospace.
    - Botones compactos para cambiar carpeta o abrir en el Explorador.
-   - Switches estilo iOS para apertura automática en navegador y minimizado a la bandeja del sistema (System Tray).
+   - Switches estilo iOS en el popover del engrane (`#preferencesPopover`) para apertura automática al convertir (`auto_open`), cerrar ventana a la bandeja al convertir (`close_on_convert`), hacer bloques de código legibles al leer en voz alta (`read_code_aloud`) y sección **Almacenamiento** con medidor de uso en vivo, `auto_cleanup_enabled` (default `false`), `max_library_size_mb` (default `100`), `cleanup_margin_mb` (default `5`) y botón **Limpiar ahora** con vista previa `dry_run`.
 3. **Pestañas Duales de Entrada:**
    - **Pestaña 1 (Pegar Markdown):** Área de texto con scroll suave, contador dinámico en tiempo real de caracteres y palabras, botón directo de pegar desde el portapapeles y botón de limpiar.
    - **Pestaña 2 (Archivo .md):** Zona de arrastrar y soltar (Drag & Drop) con soporte para eventos `dragover` / `drop` y lectura inmediata vía `FileReader`, además de botón para examinar mediante el explorador del sistema.
@@ -444,7 +483,7 @@ El script [install_shortcuts.ps1](file:///c:/General/MarkdownToHTML_App/install_
 
 La aplicación cuenta con dos niveles de validación automatizada:
 
-### 8.1. Suite Integral Exhaustiva (`run_tests.py` - 140 Tests)
+### 8.1. Suite Integral Exhaustiva (`run_tests.py` - 237 Tests)
 
 Para ejecutar la verificación completa de toda la base de código con aislamiento total de disco:
 
@@ -452,32 +491,35 @@ Para ejecutar la verificación completa de toda la base de código con aislamien
 python "c:\General\MarkdownToHTML_App\run_tests.py"
 ```
 
-La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero-Bloatware) y se divide en 7 módulos especializados en `tests/`:
+La suite modular utiliza exclusivamente la biblioteca estándar `unittest` (Zero-Bloatware) y se divide en 8 módulos especializados en `tests/`:
 
-1. **`tests/test_md_engine.py` (68 tests):**
+1. **`tests/test_md_engine.py` (127 tests):**
    - Validación exhaustiva de tokens y colores del tema Volcanic Amber & Deep Obsidian.
    - Generación y sanitización de slugs (`slugify`) con caracteres Unicode, acentos y emojis.
    - Detección inteligente y jerárquica de títulos (`detect_smart_title`).
-   - Badges de estado, atajos `[[kbd:...]]`, enlaces y resaltado sintáctico de código.
+   - Badges de estado, atajos `[[kbd:...]]`, enlaces, resaltado sintáctico léxico multi-lenguaje (`Gherkin`, `Groovy`, `Python`, `TS/JS`, `SQL`, `YAML`, `JSON`, `PowerShell`, etc.) y ajuste de línea interactivo (`Ajuste`) en bloques de código.
    - Contenedores de alertas GitHub/Apple con inyección de SVG nativos.
    - Tablas responsivas y jerarquía multinivel de listas anidadas (`ast_nodes.py`).
    - Diagramas Mermaid 100% offline y fórmulas matemáticas LaTeX (MathJax 3 SVG offline).
+   - Silenciado de cromo de interfaz y metadatos para *Leer en voz alta* (`TestReadAloudSilence`: 0 nodos `#text` DOM, `aria-hidden="true"`, escapado seguro de atributos `data-ui-text` y alternancia `read_code_aloud`).
    - Catálogo cronológico (`index.html`), puntero (`latest.html`) y caché inteligente (`.index_cache.json`).
-2. **`tests/test_app_api.py` (27 tests):**
+2. **`tests/test_app_api.py` (54 tests):**
    - Servidor HTTP en loopback real sobre puerto efímero.
    - Servicio de SPA modular (`/`, `/styles.css`, `/app.js`) y recursos `/assets/`.
-   - Despacho declarativo con `HttpRouter` y modelos `@dataclass` (`ParsedDocument`, `ConversionResult`, `WindowGeometry`).
-   - Endpoints REST (`/api/config`, `/api/heartbeat`, `/api/shutdown`, `/api/convert`, `/api/delete-document`, `/api/clipboard`, `/api/open-app`, `/api/quit-app`, `/api/logs`).
-3. **`tests/test_tray_manager.py` (6 tests):**
+   - Despacho declarativo con `HttpRouter` y modelos `@dataclass` (`ParsedDocument`, `ConversionResult`, `WindowGeometry`, `LibraryStats`, `CleanupSummary`).
+   - Endpoints REST (`/api/config`, `/api/library-stats`, `/api/cleanup-library`, `/api/heartbeat`, `/api/shutdown`, `/api/convert`, `/api/delete-document`, `/api/clipboard`, `/api/open-app`, `/api/quit-app`, `/api/logs`), concurrencia en `/api/config` y `/api/shutdown` (1 solo globo, sin *lost updates*) y deduplicación `shutdownNotified` en `ui/app.js`.
+3. **`tests/test_retention_service.py` (9 tests):**
+   - Normalización de límites, escaneo por metadatos sin lectura de contenido, histéresis (`max - margin`), protección de `index.html`/`latest.html`/documento recién convertido, `dry_run`, sincronización de caché/historial/catálogo y tolerancia a archivos bloqueados.
+4. **`tests/test_tray_manager.py` (7 tests):**
    - Estructuras ctypes Win32 de 64 bits (`NOTIFYICONDATAW`), ciclo de vida del hilo, despacho asíncrono de callbacks y globo informativo.
-4. **`tests/test_window_geometry.py` (7 tests):**
+5. **`tests/test_window_geometry.py` (9 tests):**
    - Dimensionamiento responsivo para monitores grandes ($\ge 1600\text{px}$) y laptops ($< 1600\text{px}$).
-5. **`tests/test_config_and_history.py` (9 tests):**
-   - Persistencia en `config.json`, recuperación ante corrupción, límite de 10 ítems y purga automática de archivos fantasma.
-6. **`tests/test_installer_and_distribution.py` (15 tests):**
+6. **`tests/test_config_and_history.py` (16 tests):**
+   - Persistencia en `config.json`, concurrencia multi-hilo, recuperación ante corrupción y desde `config.json.bak`, protección contra sobrescritura ante `io_error`, omisión de escritura en lecturas sin cambios, saneamiento de retención, límite de 10 ítems y purga automática de archivos fantasma.
+7. **`tests/test_installer_and_distribution.py` (9 tests):**
    - Integridad de paquetes esenciales (`md2html/`, `ui/`, scripts raíz), `instalar.bat`, `desinstalar.bat` y `install_shortcuts.ps1`.
-7. **`tests/test_security.py` (5 tests):**
-   - Prevención de Path Traversal en `/assets/`, inmunidad de `index.html`/`latest.html` y sanitización XSS.
+8. **`tests/test_security.py` (6 tests):**
+   - Prevención de Path Traversal en `/assets/`, inmunidad de `index.html`/`latest.html` y sanitización XSS en bloques resaltados y código inline.
 
 ### 8.2. Suite de Verificación Rápida de Humo (`verify_app.py` - 10 Checks)
 

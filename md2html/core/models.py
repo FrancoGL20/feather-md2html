@@ -36,11 +36,17 @@ class ParsedDocument(_DictCompatibleMixin):
     title: str
     body: str
     toc: str = ""
+    title_id: str = ""
     badge: str = ""
     subtitle: str = ""
     frontmatter: Dict[str, str] = field(default_factory=dict)
     has_mermaid: bool = False
     has_math: bool = False
+    has_code: bool = False
+    has_table: bool = False
+    table_count: int = 0
+    code_count: int = 0
+    mermaid_count: int = 0
 
 
 @dataclass
@@ -75,3 +81,38 @@ class WindowGeometry:
 
     def __iter__(self) -> Iterator[int]:
         return iter((self.width, self.height, self.pos_x, self.pos_y))
+
+
+def format_storage_size(total_bytes: int) -> str:
+    """Formats a byte count into a human-readable KB or MB string."""
+    safe_bytes = max(0, int(total_bytes))
+    if safe_bytes < 1024 * 1024:
+        return f"{round(safe_bytes / 1024)} KB"
+    return f"{safe_bytes / (1024 * 1024):.1f} MB"
+
+
+@dataclass
+class LibraryStats(_DictCompatibleMixin):
+    """Aggregated storage metrics for generated HTML documents in the library root."""
+
+    doc_count: int = 0
+    total_bytes: int = 0
+    total_mb: float = 0.0
+    total_size_label: str = "0 KB"
+
+
+@dataclass
+class CleanupSummary(_DictCompatibleMixin):
+    """Result of planning or executing library retention cleanup."""
+
+    dry_run: bool = False
+    exceeded: bool = False
+    deleted_count: int = 0
+    freed_bytes: int = 0
+    freed_mb: float = 0.0
+    deleted_filenames: List[str] = field(default_factory=list)
+    remaining_count: int = 0
+    remaining_bytes: int = 0
+    remaining_mb: float = 0.0
+    max_bytes: int = 0
+    target_bytes: int = 0
