@@ -197,6 +197,7 @@ def show_windows_toast(
             ],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=8,
             creationflags=CREATE_NO_WINDOW,
         )
