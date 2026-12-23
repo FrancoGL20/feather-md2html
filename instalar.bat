@@ -9,38 +9,55 @@ if not defined SILENT_MODE cls
 
 echo ======================================================================
 echo   Markdown to HTML Desktop App — Instalador Nativo (1 Clic)
-echo   Arquitectura: Zero-Bloatware ^| Nativo para Windows
+echo   Arquitectura: Zero-Bloatware ^| Nativo para Windows (sin PowerShell)
 echo ======================================================================
 echo.
 
-rem 1. Deteccion de Python (incluye Python 3.14+ PyManager)
-set "PYTHON_FOUND="
+rem 1. Deteccion de Python (incluye Python 3.14+ PyManager, omitiendo stubs de Store)
+set "PYTHON_EXE="
+set "PYTHONW_EXE="
 
-where pythonw >nul 2>nul
-if %errorlevel% equ 0 set "PYTHON_FOUND=1"
-
-if not defined PYTHON_FOUND (
-    where python >nul 2>nul
-    if %errorlevel% equ 0 set "PYTHON_FOUND=1"
+for /f "delims=" %%P in ('where python 2^>nul') do (
+    if not defined PYTHON_EXE (
+        echo %%P | findstr /I /C:"\Microsoft\WindowsApps\" >nul || set "PYTHON_EXE=%%P"
+    )
 )
 
-if not defined PYTHON_FOUND (
+if not defined PYTHON_EXE (
     for /d %%D in ("%LOCALAPPDATA%\Python\pythoncore-*") do (
-        if exist "%%D\pythonw.exe" set "PYTHON_FOUND=1"
-        if exist "%%D\python.exe" set "PYTHON_FOUND=1"
+        if not defined PYTHON_EXE if exist "%%D\python.exe" set "PYTHON_EXE=%%D\python.exe"
     )
     for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python*") do (
-        if exist "%%D\pythonw.exe" set "PYTHON_FOUND=1"
-        if exist "%%D\python.exe" set "PYTHON_FOUND=1"
+        if not defined PYTHON_EXE if exist "%%D\python.exe" set "PYTHON_EXE=%%D\python.exe"
     )
     for /d %%D in ("C:\Program Files\Python*") do (
-        if exist "%%D\pythonw.exe" set "PYTHON_FOUND=1"
-        if exist "%%D\python.exe" set "PYTHON_FOUND=1"
+        if not defined PYTHON_EXE if exist "%%D\python.exe" set "PYTHON_EXE=%%D\python.exe"
     )
-    if exist "C:\Program Files\PyManager\pythonw.exe" set "PYTHON_FOUND=1"
+    if not defined PYTHON_EXE if exist "C:\Program Files\PyManager\python.exe" set "PYTHON_EXE=C:\Program Files\PyManager\python.exe"
 )
 
-if not defined PYTHON_FOUND (
+for /f "delims=" %%P in ('where pythonw 2^>nul') do (
+    if not defined PYTHONW_EXE (
+        echo %%P | findstr /I /C:"\Microsoft\WindowsApps\" >nul || set "PYTHONW_EXE=%%P"
+    )
+)
+
+if not defined PYTHONW_EXE (
+    for /d %%D in ("%LOCALAPPDATA%\Python\pythoncore-*") do (
+        if not defined PYTHONW_EXE if exist "%%D\pythonw.exe" set "PYTHONW_EXE=%%D\pythonw.exe"
+    )
+    for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python*") do (
+        if not defined PYTHONW_EXE if exist "%%D\pythonw.exe" set "PYTHONW_EXE=%%D\pythonw.exe"
+    )
+    for /d %%D in ("C:\Program Files\Python*") do (
+        if not defined PYTHONW_EXE if exist "%%D\pythonw.exe" set "PYTHONW_EXE=%%D\pythonw.exe"
+    )
+    if not defined PYTHONW_EXE if exist "C:\Program Files\PyManager\pythonw.exe" set "PYTHONW_EXE=C:\Program Files\PyManager\pythonw.exe"
+)
+
+if not defined PYTHON_EXE if defined PYTHONW_EXE set "PYTHON_EXE=%PYTHONW_EXE%"
+
+if not defined PYTHON_EXE (
     echo [AVISO] No se detecto Python instalado en el sistema.
     echo Esta aplicacion funciona con el runtime nativo de Python 3.8+ ^(Zero-Bloatware^).
     echo.
@@ -74,7 +91,7 @@ set "SOURCE_DIR=%~dp0"
 if "%SOURCE_DIR:~-1%"=="\" set "SOURCE_DIR=%SOURCE_DIR:~0,-1%"
 
 echo [1/4] Cerrando instancia previa si esta en ejecucion...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://127.0.0.1:51870/api/quit-app' -TimeoutSec 2 | Out-Null; Start-Sleep -Milliseconds 1200 } catch {}" >nul 2>nul
+"%PYTHON_EXE%" "%SOURCE_DIR%\md2html\adapters\os_win32\windows_installer.py" --quit-running >nul 2>nul
 
 echo [2/4] Verificando ruta de instalacion...
 echo       Destino: %TARGET_DIR%
@@ -88,16 +105,20 @@ if /I "%SOURCE_DIR%"=="%TARGET_DIR%" (
 echo [3/4] Copiando archivos de la aplicacion...
 if not exist "%TARGET_DIR%" mkdir "%TARGET_DIR%"
 
-robocopy "%SOURCE_DIR%" "%TARGET_DIR%" /E /XD .git __pycache__ test_output_library tmp /XF *.pyc debug_log.txt config.json config.json.bak MarkdownToHTML.exe >nul
+robocopy "%SOURCE_DIR%" "%TARGET_DIR%" /E /XD .git __pycache__ test_output_library tmp /XF *.pyc debug_log.txt config.json config.json.bak MarkdownToHTML.exe launch.vbs install_shortcuts.ps1 >nul
 if %errorlevel% gtr 7 (
     echo [ERROR] No se pudieron copiar todos los archivos a %TARGET_DIR%.
     if not defined SILENT_MODE pause
     exit /b 1
 )
 
+rem Limpieza de scripts heredados si existian de una version anterior
+if exist "%TARGET_DIR%\launch.vbs" del /f /q "%TARGET_DIR%\launch.vbs" >nul 2>nul
+if exist "%TARGET_DIR%\install_shortcuts.ps1" del /f /q "%TARGET_DIR%\install_shortcuts.ps1" >nul 2>nul
+
 :CREAR_ACCESOS
 echo [4/4] Compilando lanzador nativo e integrando con Windows...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%TARGET_DIR%\install_shortcuts.ps1" -AppDirectory "%TARGET_DIR%"
+"%PYTHON_EXE%" "%TARGET_DIR%\md2html\adapters\os_win32\windows_installer.py" --install --app-dir "%TARGET_DIR%"
 if %errorlevel% neq 0 (
     echo [AVISO] Ocurrio una advertencia integrando la aplicacion con Windows.
 )
@@ -107,6 +128,7 @@ echo ======================================================================
 echo   Instalacion completada exitosamente!
 echo.
 echo   - Ejecutable nativo: %TARGET_DIR%\MarkdownToHTML.exe
+echo   - Punto de entrada: %TARGET_DIR%\markdown_to_html_app.py
 echo   - Acceso en Escritorio: "Markdown to HTML"
 echo   - Acceso en Menu Inicio: Busca "Markdown to HTML"
 echo   - Aplicaciones instaladas: Configuracion de Windows
@@ -122,7 +144,11 @@ if /I "%LAUNCH_NOW%"=="S" (
     if exist "%TARGET_DIR%\MarkdownToHTML.exe" (
         start "" "%TARGET_DIR%\MarkdownToHTML.exe"
     ) else (
-        start "" "%TARGET_DIR%\launch.vbs"
+        if defined PYTHONW_EXE (
+            start "" /D "%TARGET_DIR%" "%PYTHONW_EXE%" "%TARGET_DIR%\markdown_to_html_app.py"
+        ) else (
+            start "" /D "%TARGET_DIR%" "%PYTHON_EXE%" "%TARGET_DIR%\markdown_to_html_app.py"
+        )
     )
 )
 

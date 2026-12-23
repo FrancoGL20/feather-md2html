@@ -46,7 +46,6 @@ from md2html.adapters.os_win32.notifications import (
     ensure_aumid_registered,
     set_process_aumid,
     show_native_notification,
-    show_windows_toast,
 )
 from md2html.adapters.os_win32.shortcut_hotkey import (
     sync_lnk_hotkeys,
@@ -58,6 +57,8 @@ from md2html.adapters.os_win32.system_tray import (
     NIIF_LARGE_ICON,
     NIIF_NOSOUND,
     NIIF_USER,
+    NIN_BALLOONTIMEOUT,
+    NIN_BALLOONUSERCLICK,
     NOTIFYICONDATAW,
     TrayManager,
     WNDCLASSEXW,
@@ -95,6 +96,8 @@ __all__ = [
     "NIIF_LARGE_ICON",
     "NIIF_NOSOUND",
     "NIIF_USER",
+    "NIN_BALLOONTIMEOUT",
+    "NIN_BALLOONUSERCLICK",
     "NOTIFYICONDATAW",
     "RUN_REGISTRY_SUBKEY",
     "SINGLE_INSTANCE_MUTEX_NAME",
@@ -126,7 +129,6 @@ __all__ = [
     "set_autostart_enabled",
     "set_process_aumid",
     "show_native_notification",
-    "show_windows_toast",
     "sync_lnk_hotkeys",
     "to_lnk_hotkey",
     "validate_hotkey",

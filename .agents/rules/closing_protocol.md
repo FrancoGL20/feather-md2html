@@ -38,7 +38,8 @@ Esta regla es de cumplimiento **obligatorio** para todo agente al finalizar una 
 
 1. **Datos de Sesión Excluidos de Git:** El archivo `config.json` almacena rutas absolutas del desarrollador y su historial reciente de conversiones. Está permanentemente ignorado en `.gitignore`.
 2. **Plantilla Limpia (`config.template.json`):** Toda configuración estructural o nuevos parámetros deben definirse en `config.template.json` con valores neutros (`root_dir: ""`, etc.).
-3. **Comportamiento del Backend:** `app.py` inicializa automáticamente `config.json` copiando desde `config.template.json` si no existe en el sistema anfitrión.
+3. **Comportamiento del Backend:** `markdown_to_html_app.py` (con `app.py` como alias retrocompatible) inicializa automáticamente `config.json` copiando desde `config.template.json` si no existe en el sistema anfitrión.
+4. **Higiene Corporativa (EDR):** En código de producción y scripts de instalación está prohibido invocar `powershell.exe -EncodedCommand`, `-ExecutionPolicy Bypass` o lanzadores `.vbs` (`WScript.Shell`), validado por `test_no_powershell_encoded_bypass_or_wscript_in_production_code`.
 
 ---
 
@@ -116,12 +117,12 @@ Al preparar una release desde `develop`, el incremento se decide según los camb
 
 ### 4.2. Checklist de Sincronización de Versión (Fuente Única de Verdad)
 Todo bump de versión debe actualizar exactamente estos archivos de forma atómica (validado automáticamente por `test_app_version_synchronized_across_all_distribution_files` en `tests/test_installer_and_distribution.py`):
-1. `md2html/__init__.py` → `__version__ = "X.Y.Z"`
-2. `install_shortcuts.ps1` → `$AppVersion = "X.Y.Z"`
-3. `md2html/adapters/os_win32/launcher/MarkdownToHTML.cs` → `AssemblyVersion("X.Y.Z.0")` y `AssemblyFileVersion("X.Y.Z.0")`
-4. `assets/app.manifest` → `assemblyIdentity version="X.Y.Z.0"`
-5. `CHANGELOG.md` → nueva sección `## [X.Y.Z] - YYYY-MM-DD`
-6. `README.md` → badge de versión (`Version-X.Y.Z`) y conteo real de pruebas
+1. `md2html/__init__.py` → `__version__ = "X.Y.Z"` *(heredada automáticamente por `windows_installer.py` y `notifications.py`)*
+2. `md2html/adapters/os_win32/launcher/MarkdownToHTML.cs` → `AssemblyVersion("X.Y.Z.0")` y `AssemblyFileVersion("X.Y.Z.0")`
+3. `assets/app.manifest` → `assemblyIdentity version="X.Y.Z.0"`
+4. `CHANGELOG.md` → nueva sección `## [X.Y.Z] - YYYY-MM-DD`
+5. `README.md` → badge de versión (`Version-X.Y.Z`) y conteo real de pruebas
+6. `IT_SECURITY_OVERVIEW.md` *(referencia opcional de versión)* → `**Versión:** \`X.Y.Z\``
 
 ### 4.3. Bloque Independiente de Release (Plantilla Oficial)
 Cuando el usuario solicite explícitamente una release (nunca antes):

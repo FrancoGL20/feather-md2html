@@ -2,17 +2,16 @@
 # -*- coding: utf-8 -*-
 """
 Tests for Installer, Uninstaller, and Distribution Mechanisms.
-Validates zero-bloatware distribution, PowerShell shortcut management,
-path handling, exceptional cases, and system integrity.
+Validates zero-bloatware distribution, native COM shortcut management (zero PowerShell),
+PE metadata of MarkdownToHTML.exe, path handling, and corporate hygiene.
 """
 
-import os
-import re
-import sys
+import ctypes
+from ctypes import wintypes
 import json
 import shutil
+import sys
 import tempfile
-import subprocess
 import unittest
 from pathlib import Path
 
@@ -22,21 +21,54 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 import md2html
+from md2html.adapters.os_win32 import notifications, windows_installer
 from tests.test_helpers import IsolatedEnvironmentTestCase
+
+
+def _read_pe_version_info(exe_path: Path) -> dict:
+    """Reads PE FileVersionInfo strings directly via Win32 version.dll (zero PowerShell)."""
+    version_dll = ctypes.windll.version
+    size = version_dll.GetFileVersionInfoSizeW(str(exe_path), None)
+    if not size:
+        raise OSError(f"GetFileVersionInfoSizeW returned 0 for {exe_path}")
+    buf = ctypes.create_string_buffer(size)
+    if not version_dll.GetFileVersionInfoW(str(exe_path), 0, size, buf):
+        raise OSError(f"GetFileVersionInfoW failed for {exe_path}")
+
+    lptr = ctypes.c_void_p()
+    lsize = wintypes.UINT(0)
+    if not version_dll.VerQueryValueW(
+        buf, r"\VarFileInfo\Translation", ctypes.byref(lptr), ctypes.byref(lsize)
+    ):
+        raise OSError("VerQueryValueW(Translation) failed")
+    lang, codepage = ctypes.cast(lptr, ctypes.POINTER(wintypes.WORD * 2)).contents
+    prefix = f"\\StringFileInfo\\{lang:04x}{codepage:04x}"
+
+    result = {}
+    for key in ("FileDescription", "ProductName", "CompanyName", "FileVersion"):
+        ptr = ctypes.c_void_p()
+        vlen = wintypes.UINT(0)
+        if version_dll.VerQueryValueW(
+            buf, f"{prefix}\\{key}", ctypes.byref(ptr), ctypes.byref(vlen)
+        ) and ptr.value:
+            result[key] = ctypes.wstring_at(ptr.value)
+        else:
+            result[key] = ""
+    return result
 
 
 class TestInstallerAndDistributionIntegrity(IsolatedEnvironmentTestCase):
     """Pruebas de integridad de archivos y estructura de distribución."""
 
     def test_distribution_essential_files_present(self):
-        """Verificar que todos los archivos esenciales para el instalador existan."""
+        """Verificar que todos los archivos esenciales existan y los retirados ya no."""
         essential_files = [
             APP_DIR / "instalar.bat",
             APP_DIR / "desinstalar.bat",
-            APP_DIR / "install_shortcuts.ps1",
             APP_DIR / "run.bat",
-            APP_DIR / "launch.vbs",
+            APP_DIR / "markdown_to_html_app.py",
             APP_DIR / "app.py",
+            APP_DIR / "IT_SECURITY_OVERVIEW.md",
             APP_DIR / "md_engine.py",
             APP_DIR / "math_engine.py",
             APP_DIR / "tray_manager.py",
@@ -50,6 +82,7 @@ class TestInstallerAndDistributionIntegrity(IsolatedEnvironmentTestCase):
             APP_DIR / "md2html" / "adapters" / "http" / "router.py",
             APP_DIR / "md2html" / "templates" / "loader.py",
             APP_DIR / "md2html" / "adapters" / "os_win32" / "notifications.py",
+            APP_DIR / "md2html" / "adapters" / "os_win32" / "windows_installer.py",
             APP_DIR / "md2html" / "adapters" / "os_win32" / "launcher" / "MarkdownToHTML.cs",
             APP_DIR / "assets" / "app_icon.ico",
             APP_DIR / "assets" / "app_icon.png",
@@ -59,6 +92,12 @@ class TestInstallerAndDistributionIntegrity(IsolatedEnvironmentTestCase):
         for f in essential_files:
             self.assertTrue(f.exists(), f"El archivo esencial de distribución no existe: {f}")
             self.assertGreater(f.stat().st_size, 0, f"El archivo está vacío: {f}")
+
+        self.assertFalse((APP_DIR / "launch.vbs").exists(), "launch.vbs debe haberse retirado")
+        self.assertFalse(
+            (APP_DIR / "install_shortcuts.ps1").exists(),
+            "install_shortcuts.ps1 debe haberse retirado",
+        )
 
     def test_app_icon_ico_is_true_multi_resolution(self):
         """Verificar que app_icon.ico incruste los 6 tamaños nativos (16, 24, 32, 48, 64, 256)."""
@@ -79,49 +118,56 @@ class TestInstallerAndDistributionIntegrity(IsolatedEnvironmentTestCase):
         self.assertEqual(len(ico_bytes), 6 + 16 * count + total_payload)
 
     def test_instalar_bat_structure_and_safety(self):
-        """Validar directivas críticas, codificación y seguridad en instalar.bat."""
+        """Validar directivas críticas, ausencia de PowerShell y seguridad en instalar.bat."""
         bat_path = APP_DIR / "instalar.bat"
         content = bat_path.read_text(encoding="utf-8", errors="ignore")
+        lower = content.lower()
 
-        # Codificación UTF-8 nativa en consola Windows
         self.assertIn("chcp 65001", content)
-        # Definición segura en espacio de usuario (%LOCALAPPDATA%)
         self.assertIn("%LOCALAPPDATA%\\Programs\\MarkdownToHTML_App", content)
-        # Detección de pythonw y python
         self.assertIn("pythonw", content)
         self.assertIn("python", content)
-        # Asistencia amigable con winget si no existe Python
         self.assertIn("winget", content)
-        # Bypass de execution policy de PowerShell para evitar bloqueos
-        self.assertIn("-ExecutionPolicy Bypass", content)
-        # Exclusión de archivos sensibles/temporales en el copiado
+        self.assertIn("windows_installer.py", content)
+        self.assertIn("markdown_to_html_app.py", content)
         self.assertIn(".git", content)
         self.assertIn("__pycache__", content)
         self.assertIn("config.json", content)
+        # No PowerShell or ExecutionPolicy Bypass
+        self.assertNotIn("powershell.exe", lower)
+        self.assertNotIn("executionpolicy", lower)
 
     def test_desinstalar_bat_safety_and_preservation(self):
-        """Validar que desinstalar.bat preserve los documentos del usuario."""
+        """Validar que desinstalar.bat preserve documentos y no use PowerShell."""
         bat_path = APP_DIR / "desinstalar.bat"
         content = bat_path.read_text(encoding="utf-8", errors="ignore")
+        lower = content.lower()
 
-        # Codificación UTF-8
         self.assertIn("chcp 65001", content)
-        # Confirmación interactiva antes de eliminar
         self.assertIn("CONFIRM", content)
-        # Invocación de desinstalación de accesos directos
-        self.assertIn("-Uninstall", content)
-        # Aclaración explícita de preservación de documentos
+        self.assertIn("--uninstall", content)
+        self.assertIn("windows_installer.py", content)
         self.assertTrue(
             "Descargas" in content or "Downloads" in content or "no seran eliminados" in content,
-            "El desinstalador debe advertir que los documentos del usuario se preservan"
+            "El desinstalador debe advertir que los documentos del usuario se preservan",
         )
+        self.assertNotIn("powershell.exe", lower)
+        self.assertNotIn("executionpolicy", lower)
 
     def test_config_template_is_pure_and_portable(self):
         """Asegurar que config.template.json no tenga rutas absolutas quemadas."""
         template_path = APP_DIR / "config.template.json"
         data = json.loads(template_path.read_text(encoding="utf-8"))
-        self.assertEqual(data.get("root_dir"), "", "root_dir en la plantilla debe ser vacío para adaptarse a cada PC")
-        self.assertEqual(data.get("recent_conversions"), [], "El historial en la plantilla debe estar vacío")
+        self.assertEqual(
+            data.get("root_dir"),
+            "",
+            "root_dir en la plantilla debe ser vacío para adaptarse a cada PC",
+        )
+        self.assertEqual(
+            data.get("recent_conversions"),
+            [],
+            "El historial en la plantilla debe estar vacío",
+        )
 
     def test_gitignore_protects_config_json(self):
         """Verificar que config.json esté en .gitignore para evitar fugas entre PCs."""
@@ -131,28 +177,36 @@ class TestInstallerAndDistributionIntegrity(IsolatedEnvironmentTestCase):
 
 
 class TestShortcutsScriptExecution(unittest.TestCase):
-    """Pruebas funcionales de ejecución del script PowerShell en Windows."""
+    """Pruebas funcionales del instalador nativo COM (windows_installer.py) en Windows."""
 
-    @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
-    def test_powershell_parameters_declared(self):
-        """Verificar que install_shortcuts.ps1 declare -AppDirectory y -Uninstall."""
-        ps1_path = APP_DIR / "install_shortcuts.ps1"
-        cmd = [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy", "Bypass",
-            "-Command",
-            f"(Get-Command '{ps1_path}').Parameters.Keys"
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-        self.assertEqual(res.returncode, 0, f"Error inspeccionando script PowerShell: {res.stderr}")
-        params = [p.strip().lower() for p in res.stdout.split()]
-        self.assertIn("appdirectory", params)
-        self.assertIn("uninstall", params)
+    def test_windows_installer_cli_flags_declared(self):
+        """Verificar que windows_installer.py declare los flags esperados."""
+        parser = windows_installer._build_arg_parser()
+        option_strings = {opt for action in parser._actions for opt in action.option_strings}
+        for flag in (
+            "--install",
+            "--uninstall",
+            "--quit-running",
+            "--app-dir",
+            "--hotkey",
+            "--desktop-dir",
+            "--programs-dir",
+            "--skip-registry",
+        ):
+            self.assertIn(flag, option_strings)
+
+    def test_hotkey_word_roundtrip(self):
+        """Validar codificación/decodificación WORD de IShellLinkW."""
+        for combo in ("Ctrl+Alt+M", "Ctrl+Alt+Shift+F9", "Alt+F4", "Ctrl+Shift+7"):
+            word = windows_installer.hotkey_str_to_word(combo)
+            self.assertGreater(word, 0)
+            self.assertEqual(windows_installer.hotkey_word_to_str(word), combo)
+        self.assertEqual(windows_installer.hotkey_str_to_word("Win+Alt+M"), 0)
+        self.assertEqual(windows_installer.hotkey_word_to_str(0), "")
 
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_shortcuts_creation_and_removal_in_isolated_dirs(self):
-        """Simular creación y eliminación de accesos directos con WScript.Shell en carpetas temporales."""
+        """Crear, leer y eliminar accesos directos .lnk via COM nativo en carpetas temporales."""
         with tempfile.TemporaryDirectory(prefix="md2html_sc_") as tmp_dir:
             temp_path = Path(tmp_dir)
             mock_desktop = temp_path / "Desktop"
@@ -163,81 +217,38 @@ class TestShortcutsScriptExecution(unittest.TestCase):
             mock_desktop.mkdir()
             mock_programs.mkdir()
             mock_assets.mkdir(parents=True)
-
-            # Copiar icono de prueba
             shutil.copy2(APP_DIR / "assets" / "app_icon.ico", mock_assets / "app_icon.ico")
 
-            # Script de prueba aislado que usa la misma lógica de install_shortcuts.ps1
-            ps_test_script = f"""
-            $ErrorActionPreference = "Stop"
-            $appDir = "{mock_app_dir}"
-            $icoPath = Join-Path $appDir "assets\\app_icon.ico"
-            $desktopLnk = "{mock_desktop}\\Markdown to HTML.lnk"
-            $startLnk = "{mock_programs}\\Markdown to HTML.lnk"
-            $pythonw = (Get-Command pythonw -ErrorAction SilentlyContinue).Source
-            if (-not $pythonw) {{ $pythonw = (Get-Command python).Source }}
+            desktop_lnk = mock_desktop / windows_installer.SHORTCUT_FILENAME
+            start_lnk = mock_programs / windows_installer.SHORTCUT_FILENAME
+            for lnk in (desktop_lnk, start_lnk):
+                windows_installer.create_or_update_shortcut(
+                    lnk_path=lnk,
+                    target_path=sys.executable,
+                    arguments="markdown_to_html_app.py",
+                    working_dir=str(mock_app_dir),
+                    icon_path=str(mock_assets / "app_icon.ico"),
+                    aumid=windows_installer.APP_AUMID,
+                )
 
-            $wsh = New-Object -ComObject WScript.Shell
+            self.assertTrue(desktop_lnk.exists())
+            self.assertTrue(start_lnk.exists())
 
-            # 1. Crear
-            $sc1 = $wsh.CreateShortcut($desktopLnk)
-            $sc1.TargetPath = $pythonw
-            $sc1.Arguments = "app.py"
-            $sc1.WorkingDirectory = $appDir
-            if (Test-Path $icoPath) {{ $sc1.IconLocation = "$icoPath,0" }}
-            $sc1.Save()
+            info = windows_installer.read_shortcut(desktop_lnk)
+            self.assertEqual(Path(info["target_path"]).resolve(), Path(sys.executable).resolve())
+            self.assertEqual(info["arguments"], "markdown_to_html_app.py")
+            self.assertEqual(Path(info["working_dir"]).resolve(), mock_app_dir.resolve())
+            self.assertEqual(info["aumid"], windows_installer.APP_AUMID)
 
-            $sc2 = $wsh.CreateShortcut($startLnk)
-            $sc2.TargetPath = $pythonw
-            $sc2.Arguments = "app.py"
-            $sc2.WorkingDirectory = $appDir
-            if (Test-Path $icoPath) {{ $sc2.IconLocation = "$icoPath,0" }}
-            $sc2.Save()
-
-            Write-Output "CREATED_SUCCESS"
-            """
-
-            # 1. Probar Creación
-            cmd_create = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_test_script]
-            res_create = subprocess.run(cmd_create, capture_output=True, text=True, timeout=10)
-            self.assertEqual(res_create.returncode, 0, f"Fallo al crear accesos directos: {res_create.stderr}")
-            self.assertIn("CREATED_SUCCESS", res_create.stdout)
-
-            lnk_desktop = mock_desktop / "Markdown to HTML.lnk"
-            lnk_programs = mock_programs / "Markdown to HTML.lnk"
-            self.assertTrue(lnk_desktop.exists(), "El acceso directo de Escritorio no fue creado")
-            self.assertTrue(lnk_programs.exists(), "El acceso directo de Menú Inicio no fue creado")
-
-            # 2. Verificar propiedades del acceso directo creado
-            ps_verify_script = f"""
-            $wsh = New-Object -ComObject WScript.Shell
-            $sc = $wsh.CreateShortcut("{lnk_desktop}")
-            Write-Output "TARGET:$($sc.TargetPath)"
-            Write-Output "ARGS:$($sc.Arguments)"
-            Write-Output "WORKDIR:$($sc.WorkingDirectory)"
-            """
-            res_verify = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_verify_script],
-                capture_output=True, text=True, timeout=10
+            uninst = windows_installer.uninstall_windows_integration(
+                desktop_dir=mock_desktop,
+                programs_dir=mock_programs,
+                skip_registry=True,
             )
-            self.assertIn("python", res_verify.stdout.lower())
-            self.assertIn("ARGS:app.py", res_verify.stdout)
-            self.assertIn(f"WORKDIR:{mock_app_dir}", res_verify.stdout)
-
-            # 3. Probar Eliminación (Uninstall)
-            ps_uninstall_script = f"""
-            if (Test-Path "{lnk_desktop}") {{ Remove-Item "{lnk_desktop}" -Force }}
-            if (Test-Path "{lnk_programs}") {{ Remove-Item "{lnk_programs}" -Force }}
-            Write-Output "UNINSTALL_SUCCESS"
-            """
-            res_uninstall = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_uninstall_script],
-                capture_output=True, text=True, timeout=10
-            )
-            self.assertEqual(res_uninstall.returncode, 0)
-            self.assertIn("UNINSTALL_SUCCESS", res_uninstall.stdout)
-            self.assertFalse(lnk_desktop.exists(), "El acceso directo de Escritorio debería haber sido eliminado")
-            self.assertFalse(lnk_programs.exists(), "El acceso directo de Menú Inicio debería haber sido eliminado")
+            self.assertTrue(uninst["success"])
+            self.assertEqual(uninst["removed_shortcuts"], 2)
+            self.assertFalse(desktop_lnk.exists())
+            self.assertFalse(start_lnk.exists())
 
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_paths_with_spaces_handling(self):
@@ -252,26 +263,21 @@ class TestShortcutsScriptExecution(unittest.TestCase):
             mock_desktop = tmp_root / "Desktop"
             mock_programs = tmp_root / "Programs"
 
-            ps1_path = APP_DIR / "install_shortcuts.ps1"
-            cmd = [
-                "powershell.exe",
-                "-NoProfile",
-                "-ExecutionPolicy", "Bypass",
-                "-File", str(ps1_path),
-                "-AppDirectory", str(spaced_path),
-                "-DesktopDir", str(mock_desktop),
-                "-ProgramsDir", str(mock_programs),
-                "-SkipRegistry",
-            ]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
-            self.assertEqual(res.returncode, 0, f"Error manejando rutas con espacios: {res.stderr}")
-            self.assertIn("Acceso directo", res.stdout)
-            self.assertTrue((mock_desktop / "Markdown to HTML.lnk").exists())
-            self.assertTrue((mock_programs / "Markdown to HTML.lnk").exists())
+            res = windows_installer.install_windows_integration(
+                app_dir=spaced_path,
+                desktop_dir=mock_desktop,
+                programs_dir=mock_programs,
+                skip_registry=True,
+            )
+            self.assertTrue(res["success"])
+            self.assertIsNone(res["launcher_exe"])
+            self.assertEqual(res["target_args"], "markdown_to_html_app.py")
+            self.assertTrue((mock_desktop / windows_installer.SHORTCUT_FILENAME).exists())
+            self.assertTrue((mock_programs / windows_installer.SHORTCUT_FILENAME).exists())
 
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_native_launcher_compilation_pe_metadata_and_autostart(self):
-        """Compilar MarkdownToHTML.exe en carpeta temporal y validar metadatos PE, .lnk y autostart."""
+        """Compilar MarkdownToHTML.exe vía csc.exe directo y validar PE metadata, .lnk y autostart."""
         from md2html.adapters.os_win32.autostart import build_autostart_command
 
         with tempfile.TemporaryDirectory(prefix="md2html_launcher_") as tmp_dir:
@@ -291,68 +297,47 @@ class TestShortcutsScriptExecution(unittest.TestCase):
                 mock_launcher_dir / "MarkdownToHTML.cs",
             )
 
-            ps1_path = APP_DIR / "install_shortcuts.ps1"
-            cmd = [
-                "powershell.exe",
-                "-NoProfile",
-                "-ExecutionPolicy", "Bypass",
-                "-File", str(ps1_path),
-                "-AppDirectory", str(mock_app),
-                "-DesktopDir", str(mock_desktop),
-                "-ProgramsDir", str(mock_programs),
-                "-SkipRegistry",
-            ]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-            self.assertEqual(res.returncode, 0, f"Fallo compilando lanzador: {res.stderr}\n{res.stdout}")
+            res = windows_installer.install_windows_integration(
+                app_dir=mock_app,
+                desktop_dir=mock_desktop,
+                programs_dir=mock_programs,
+                skip_registry=True,
+            )
+            self.assertTrue(res["success"])
 
             exe_path = mock_app / "MarkdownToHTML.exe"
-            self.assertTrue(exe_path.is_file(), "MarkdownToHTML.exe debe compilarse en el directorio destino")
+            self.assertTrue(exe_path.is_file(), "MarkdownToHTML.exe debe compilarse en el destino")
 
-            # Verify PE FileVersionInfo metadata
-            ps_meta = (
-                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
-                f"$vi = (Get-Item '{exe_path}').VersionInfo; "
-                "@{ desc=$vi.FileDescription; prod=$vi.ProductName; company=$vi.CompanyName; ver=$vi.FileVersion } | ConvertTo-Json -Compress"
-            )
-            res_meta = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-Command", ps_meta],
-                capture_output=True, text=True, encoding="utf-8", timeout=10,
-            )
-            self.assertEqual(res_meta.returncode, 0, res_meta.stderr)
-            meta = json.loads(res_meta.stdout)
-            self.assertEqual(meta["desc"], "Markdown to HTML")
-            self.assertEqual(meta["prod"], "Markdown to HTML")
-            self.assertEqual(meta["company"], "Francisco Gutiérrez")
-            self.assertEqual(meta["ver"], f"{md2html.__version__}.0")
+            meta = _read_pe_version_info(exe_path)
+            self.assertEqual(meta["FileDescription"], "Markdown to HTML")
+            self.assertEqual(meta["ProductName"], "Markdown to HTML")
+            self.assertEqual(meta["CompanyName"], "Francisco Gutiérrez")
+            self.assertEqual(meta["FileVersion"], f"{md2html.__version__}.0")
 
-            # Verify desktop shortcut targets MarkdownToHTML.exe
-            lnk = mock_desktop / "Markdown to HTML.lnk"
-            res_lnk = subprocess.run(
-                [
-                    "powershell.exe", "-NoProfile", "-Command",
-                    f"(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}').TargetPath",
-                ],
-                capture_output=True, text=True, timeout=10,
+            lnk_info = windows_installer.read_shortcut(
+                mock_desktop / windows_installer.SHORTCUT_FILENAME
             )
-            self.assertEqual(Path(res_lnk.stdout.strip()).resolve(), exe_path.resolve())
+            self.assertEqual(Path(lnk_info["target_path"]).resolve(), exe_path.resolve())
+            self.assertEqual(lnk_info["aumid"], windows_installer.APP_AUMID)
 
-            # Verify autostart command prefers MarkdownToHTML.exe --tray
             auto_cmd = build_autostart_command(mock_app)
             self.assertEqual(auto_cmd, f'"{exe_path.resolve()}" --tray')
 
     def test_app_version_synchronized_across_all_distribution_files(self):
-        """Ensure SemVer version matches across package, installer, launcher, manifest, and changelog."""
+        """Ensure SemVer version matches across package, installer, notifications, launcher, manifest, and changelog."""
         ver = md2html.__version__
         self.assertRegex(ver, r"^\d+\.\d+\.\d+$")
 
-        ps1_text = (APP_DIR / "install_shortcuts.ps1").read_text(encoding="utf-8")
-        self.assertIn(f'$AppVersion = "{ver}"', ps1_text)
+        self.assertEqual(windows_installer.APP_VERSION, ver)
+        self.assertEqual(notifications.APP_VERSION, ver)
 
         cs_text = (
             APP_DIR / "md2html" / "adapters" / "os_win32" / "launcher" / "MarkdownToHTML.cs"
         ).read_text(encoding="utf-8")
         self.assertIn(f'[assembly: AssemblyVersion("{ver}.0")]', cs_text)
         self.assertIn(f'[assembly: AssemblyFileVersion("{ver}.0")]', cs_text)
+        self.assertIn("markdown_to_html_app.py", cs_text)
+        self.assertIn("app.py", cs_text)
 
         manifest_text = (APP_DIR / "assets" / "app.manifest").read_text(encoding="utf-8")
         self.assertIn(f'version="{ver}.0"', manifest_text)
@@ -364,7 +349,7 @@ class TestShortcutsScriptExecution(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_install_shortcuts_preserves_config_and_existing_lnk_hotkey(self):
-        """Verificar que install_shortcuts.ps1 preserve el atajo .lnk desde config.json tras estampar AUMID."""
+        """Verificar que windows_installer preserve el atajo .lnk desde config.json junto con AUMID."""
         with tempfile.TemporaryDirectory(prefix="md2html_hk_") as tmp_dir:
             tmp_root = Path(tmp_dir)
             mock_app = tmp_root / "App"
@@ -383,36 +368,21 @@ class TestShortcutsScriptExecution(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            ps1_path = APP_DIR / "install_shortcuts.ps1"
-            cmd = [
-                "powershell.exe",
-                "-NoProfile",
-                "-ExecutionPolicy", "Bypass",
-                "-File", str(ps1_path),
-                "-AppDirectory", str(mock_app),
-                "-DesktopDir", str(mock_desktop),
-                "-ProgramsDir", str(mock_programs),
-                "-SkipRegistry",
-            ]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
-            self.assertEqual(res.returncode, 0, f"Fallo instalando accesos directos: {res.stderr}\n{res.stdout}")
+            res = windows_installer.install_windows_integration(
+                app_dir=mock_app,
+                desktop_dir=mock_desktop,
+                programs_dir=mock_programs,
+                skip_registry=True,
+            )
+            self.assertTrue(res["success"])
 
             for lnk in (
-                mock_desktop / "Markdown to HTML.lnk",
-                mock_programs / "Markdown to HTML.lnk",
+                mock_desktop / windows_installer.SHORTCUT_FILENAME,
+                mock_programs / windows_installer.SHORTCUT_FILENAME,
             ):
-                res_hk = subprocess.run(
-                    [
-                        "powershell.exe", "-NoProfile", "-Command",
-                        f"(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}').Hotkey",
-                    ],
-                    capture_output=True, text=True, timeout=10,
-                )
-                self.assertEqual(
-                    res_hk.stdout.strip().lower(),
-                    "alt+ctrl+m",
-                    f"El acceso directo {lnk.name} perdió el atajo Ctrl+Alt+M (obtenido: {res_hk.stdout!r})",
-                )
+                info = windows_installer.read_shortcut(lnk)
+                self.assertEqual(info["hotkey"], "Ctrl+Alt+M")
+                self.assertEqual(info["aumid"], windows_installer.APP_AUMID)
 
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_uninstall_is_idempotent(self):
@@ -424,23 +394,20 @@ class TestShortcutsScriptExecution(unittest.TestCase):
             mock_desktop.mkdir()
             mock_programs.mkdir()
 
-            ps1_path = APP_DIR / "install_shortcuts.ps1"
-            cmd = [
-                "powershell.exe",
-                "-NoProfile",
-                "-ExecutionPolicy", "Bypass",
-                "-File", str(ps1_path),
-                "-DesktopDir", str(mock_desktop),
-                "-ProgramsDir", str(mock_programs),
-                "-SkipRegistry",
-                "-Uninstall",
-            ]
-            res1 = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            self.assertEqual(res1.returncode, 0)
-
-            res2 = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            self.assertEqual(res2.returncode, 0)
-            self.assertIn("No se encontraron accesos directos previos para eliminar", res2.stdout)
+            res1 = windows_installer.uninstall_windows_integration(
+                desktop_dir=mock_desktop,
+                programs_dir=mock_programs,
+                skip_registry=True,
+            )
+            res2 = windows_installer.uninstall_windows_integration(
+                desktop_dir=mock_desktop,
+                programs_dir=mock_programs,
+                skip_registry=True,
+            )
+            self.assertTrue(res1["success"])
+            self.assertTrue(res2["success"])
+            self.assertEqual(res1["removed_shortcuts"], 0)
+            self.assertEqual(res2["removed_shortcuts"], 0)
 
 
 if __name__ == "__main__":

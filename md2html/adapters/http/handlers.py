@@ -88,13 +88,15 @@ class AppRequestHandler(BaseHTTPRequestHandler):
     def _rt(self) -> Any:
         if self.runtime_facade is not None:
             return self.runtime_facade
+        if "markdown_to_html_app" in sys.modules:
+            return sys.modules["markdown_to_html_app"]
         if "app" in sys.modules:
             return sys.modules["app"]
         if "__main__" in sys.modules and hasattr(sys.modules["__main__"], "_lifecycle"):
             return sys.modules["__main__"]
-        import app
+        import markdown_to_html_app
 
-        return app
+        return markdown_to_html_app
 
     def log_message(self, format: str, *args: Any) -> None:
         """Suppresses standard stderr HTTP logging for silent background operation."""
