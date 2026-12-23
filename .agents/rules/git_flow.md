@@ -42,7 +42,7 @@ Todo agente que interactúe con este repositorio debe clasificar el requerimient
 
 3. **Fase 3: Desarrollo Cíclico e Incremental:**
    - Implementación limpia, modular y desacoplada.
-   - Respetar estándar Zero-Bloatware (Python stdlib y Vanilla JS/CSS puro).
+   - Respetar estándar Zero-Bloatware (Python stdlib y Vanilla JS/CSS puro) e higiene corporativa EDR (cero `powershell.exe -EncodedCommand`, `-ExecutionPolicy Bypass` ni `.vbs` en producción).
 
 4. **Fase 4: Testing Exhaustivo (Quality Gate):**
    - Diseñar e implementar pruebas unitarias y de sistema en `tests/`.
@@ -86,5 +86,5 @@ Todo agente que interactúe con este repositorio debe clasificar el requerimient
   - `PATCH` (`X.Y.Z+1`): `fix`, `bugfix/*`, `hotfix/*` sin nuevas funcionalidades.
   - `MINOR` (`X.Y+1.0`): `feat`, `feature/*` retrocompatibles, mejoras de UI/UX o nuevas opciones.
   - `MAJOR` (`X+1.0.0`): cambios incompatibles (*breaking changes*) o reescrituras mayores.
-- **Sincronización atómica de versión** (verificada por `test_app_version_synchronized_across_all_distribution_files`): `md2html/__init__.py`, `install_shortcuts.ps1`, `MarkdownToHTML.cs`, `assets/app.manifest`, `CHANGELOG.md` y badge en `README.md`.
+- **Sincronización atómica de versión** (verificada por `test_app_version_synchronized_across_all_distribution_files`): `md2html/__init__.py` (heredada automáticamente por `windows_installer.py` y `notifications.py`), `MarkdownToHTML.cs`, `assets/app.manifest`, `CHANGELOG.md` y badge en `README.md` (y opcionalmente `IT_SECURITY_OVERVIEW.md`).
 - **Publicación de release:** usar `git push origin master --follow-tags`, sincronizar de vuelta a `develop` con `git merge --no-ff release/vX.Y.Z` y borrar la rama temporal. Ver plantilla completa en [closing_protocol.md](file:///c:/General/MarkdownToHTML_App/.agents/rules/closing_protocol.md) y [GIT_FLOW.md](file:///c:/General/MarkdownToHTML_App/GIT_FLOW.md).
