@@ -25,12 +25,35 @@ if not defined SILENT_MODE (
     )
 )
 
-echo.
-echo [1/3] Cerrando aplicacion activa si esta en ejecucion...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try { Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://127.0.0.1:51870/api/quit-app' -TimeoutSec 2 | Out-Null; Start-Sleep -Milliseconds 1200 } catch {}" >nul 2>nul
+set "PYTHON_EXE="
+for /f "delims=" %%P in ('where python 2^>nul') do (
+    if not defined PYTHON_EXE (
+        echo %%P | findstr /I /C:"\Microsoft\WindowsApps\" >nul || set "PYTHON_EXE=%%P"
+    )
+)
+if not defined PYTHON_EXE (
+    for /d %%D in ("%LOCALAPPDATA%\Python\pythoncore-*") do (
+        if not defined PYTHON_EXE if exist "%%D\python.exe" set "PYTHON_EXE=%%D\python.exe"
+    )
+    for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python*") do (
+        if not defined PYTHON_EXE if exist "%%D\python.exe" set "PYTHON_EXE=%%D\python.exe"
+    )
+    for /d %%D in ("C:\Program Files\Python*") do (
+        if not defined PYTHON_EXE if exist "%%D\python.exe" set "PYTHON_EXE=%%D\python.exe"
+    )
+)
 
-echo [2/3] Eliminando accesos directos y registros del sistema...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install_shortcuts.ps1" -Uninstall
+echo.
+if defined PYTHON_EXE (
+    echo [1/3] Cerrando aplicacion activa si esta en ejecucion...
+    echo [2/3] Eliminando accesos directos y registros del sistema...
+    "%PYTHON_EXE%" "%~dp0md2html\adapters\os_win32\windows_installer.py" --quit-running --uninstall
+) else (
+    echo [1/3] Python no detectado; omitiendo cierre remoto y registro COM.
+    echo [2/3] Eliminando accesos directos conocidos...
+    if exist "%USERPROFILE%\Desktop\Markdown to HTML.lnk" del /f /q "%USERPROFILE%\Desktop\Markdown to HTML.lnk" >nul 2>nul
+    if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Markdown to HTML.lnk" del /f /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Markdown to HTML.lnk" >nul 2>nul
+)
 
 echo.
 echo [3/3] Eliminando archivos de la aplicacion...
