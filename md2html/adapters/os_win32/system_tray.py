@@ -12,6 +12,7 @@ from pathlib import Path
 import threading
 import time
 from typing import Callable, Optional
+import webbrowser
 
 user32 = ctypes.windll.user32
 shell32 = ctypes.windll.shell32
@@ -28,6 +29,9 @@ WM_TRAY_CALLBACK = WM_USER + 20
 WM_LBUTTONUP = 0x0202
 WM_LBUTTONDBLCLK = 0x0203
 WM_RBUTTONUP = 0x0205
+
+NIN_BALLOONTIMEOUT = WM_USER + 4
+NIN_BALLOONUSERCLICK = WM_USER + 5
 
 NIM_ADD = 0x00000000
 NIM_MODIFY = 0x00000001
@@ -278,6 +282,7 @@ class TrayManager:
         self._thread: Optional[threading.Thread] = None
         self._is_running = False
         self._is_icon_added = False
+        self._last_balloon_launch_url: str = ""
         self._wndproc_cb = WNDPROC(self._window_proc)
         self._lock = threading.Lock()
 
@@ -378,39 +383,22 @@ class TrayManager:
         _skip_toast: bool = False,
     ) -> bool:
         """
-        Displays a branded Windows 10/11 Toast notification, falling back to a custom-icon
-        tray balloon (never the legacy blue info circle) if WinRT toast delivery fails.
+        Displays a native Win32 notification balloon using the custom application icon
+        via Shell_NotifyIconW (zero subprocesses, zero PowerShell).
         """
+        del _skip_toast
         if not self._is_icon_added or not self.hwnd:
             return False
 
-        if not _skip_toast:
-            try:
-                from md2html.adapters.os_win32.notifications import show_native_notification
-
-                app_dir = (
-                    self.icon_path.parent.parent
-                    if self.icon_path and self.icon_path.parent.name.lower() == "assets"
-                    else None
-                )
-                show_native_notification(
-                    title=title,
-                    message=message,
-                    attribution=attribution,
-                    launch_url=launch_url,
-                    fallback_tray=self,
-                    app_dir=app_dir,
-                    async_dispatch=True,
-                    log_callback=self._log,
-                )
-                return True
-            except Exception as e:
-                self._log(f"Aviso enviando Toast WinRT desde tray, usando globo personalizado: {e}")
+        clean_msg = str(message or "").strip()
+        clean_attr = str(attribution or "").strip()
+        body = f"{clean_msg}\n{clean_attr}" if clean_attr else clean_msg
+        self._last_balloon_launch_url = str(launch_url or "").strip()
 
         try:
             nid = self._create_notify_icon_data(flags=NIF_INFO)
-            nid.szInfoTitle = title[:63]
-            nid.szInfo = message[:255]
+            nid.szInfoTitle = str(title or "")[:63]
+            nid.szInfo = body[:255]
             balloon_hicon = self.hballoon_icon or self.hicon
             if balloon_hicon:
                 nid.hBalloonIcon = balloon_hicon
@@ -475,6 +463,21 @@ class TrayManager:
                 return 0
             if lparam == WM_RBUTTONUP:
                 self._show_context_menu()
+                return 0
+            if lparam == NIN_BALLOONUSERCLICK:
+                url = self._last_balloon_launch_url
+                self._last_balloon_launch_url = ""
+                if url:
+                    def _open_url(target_url: str = url) -> None:
+                        try:
+                            webbrowser.open(target_url)
+                        except Exception as e:
+                            self._log(f"Aviso abriendo enlace desde notificación: {e}")
+
+                    threading.Thread(target=_open_url, daemon=True).start()
+                return 0
+            if lparam == NIN_BALLOONTIMEOUT:
+                self._last_balloon_launch_url = ""
                 return 0
 
         elif msg == WM_COMMAND:
