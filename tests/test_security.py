@@ -46,7 +46,8 @@ class TestSecurityDefenses(IsolatedEnvironmentTestCase):
         traversal_paths = [
             "/assets/../config.json",
             "/assets/../../app.py",
-            "/assets/..%2f..%2fconfig.json"
+            "/assets/../../markdown_to_html_app.py",
+            "/assets/..%2f..%2fconfig.json",
         ]
         for t_path in traversal_paths:
             url = f"{self.base_url}{t_path}"
@@ -150,6 +151,29 @@ class TestSecurityDefenses(IsolatedEnvironmentTestCase):
         parsed = json.loads(html_lib.unescape(raw_attr))
         self.assertEqual(parsed["rows"][0][0], "`<script>alert(3)</script>`")
         self.assertEqual(parsed["rows"][0][1], 'a" onclick="alert(4)')
+
+    def test_no_powershell_encoded_bypass_or_wscript_in_production_code(self):
+        """Ensure production .py/.bat files avoid powershell.exe, -EncodedCommand, -ExecutionPolicy, and wscript."""
+        py_files = list(APP_DIR.glob("*.py")) + list((APP_DIR / "md2html").rglob("*.py"))
+        bat_files = list(APP_DIR.glob("*.bat"))
+        forbidden_tokens = ("powershell.exe", "-encodedcommand", "-executionpolicy", "wscript.shell")
+
+        for f in py_files + bat_files:
+            if f.name == "syntax_highlighter.py":
+                continue
+            text = f.read_text(encoding="utf-8", errors="ignore").lower()
+            for token in forbidden_tokens:
+                self.assertNotIn(
+                    token,
+                    text,
+                    f"Token EDR-ruidoso '{token}' encontrado en archivo de producción: {f}",
+                )
+            if f.suffix == ".py":
+                self.assertNotIn(
+                    "launch.vbs",
+                    text,
+                    f"Referencia a launch.vbs encontrada en archivo Python: {f}",
+                )
 
     def _post_delete(self, payload: dict):
         import json

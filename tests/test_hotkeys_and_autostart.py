@@ -8,6 +8,7 @@ or isolated so the host environment is never modified.
 """
 
 import sys
+import tempfile
 import time
 import types
 import unittest
@@ -160,8 +161,16 @@ class TestAutostartAdapter(unittest.TestCase):
         spaced_dir = Path(r"C:\Users\Test User\My Apps\MarkdownToHTML_App")
         cmd = autostart.build_autostart_command(spaced_dir, python_exe=r"C:\Program Files\Python\pythonw.exe")
         self.assertIn('"C:\\Program Files\\Python\\pythonw.exe"', cmd)
-        self.assertIn("app.py", cmd)
+        self.assertIn("markdown_to_html_app.py", cmd)
         self.assertTrue(cmd.endswith("--tray"))
+
+    def test_build_autostart_command_prefers_native_launcher_when_present(self):
+        with tempfile.TemporaryDirectory(prefix="md2html_auto_") as tmp_dir:
+            mock_app = Path(tmp_dir)
+            exe = mock_app / autostart.LAUNCHER_EXE_NAME
+            exe.write_bytes(b"MZ")
+            cmd = autostart.build_autostart_command(mock_app)
+            self.assertEqual(cmd, f'"{exe.resolve()}" --tray')
 
     def test_set_and_check_autostart_mocked_winreg(self):
         store = {}
@@ -199,7 +208,7 @@ class TestAutostartAdapter(unittest.TestCase):
 
 
 class TestShortcutHotkeySync(unittest.TestCase):
-    """Tests for Windows Shell .lnk hotkey conversion and mocked PowerShell sync."""
+    """Tests for Windows Shell .lnk hotkey conversion and native COM sync (zero PowerShell)."""
 
     def test_to_lnk_hotkey(self):
         self.assertEqual(shortcut_hotkey.to_lnk_hotkey("ctrl+alt+m"), "Ctrl+Alt+M")
@@ -214,16 +223,55 @@ class TestShortcutHotkeySync(unittest.TestCase):
         self.assertFalse(res["success"])
         self.assertIn("Win", res["error"])
 
-    def test_sync_lnk_hotkeys_mocked_subprocess(self):
-        fake_proc = MagicMock(returncode=0, stdout="2\n", stderr="")
-        with patch.object(sys, "platform", "win32"), patch.object(
-            shortcut_hotkey.subprocess, "run", return_value=fake_proc
-        ) as mock_run:
-            res = shortcut_hotkey.sync_lnk_hotkeys("Ctrl+Alt+M", enabled=True)
-        self.assertTrue(res["success"])
-        self.assertEqual(res["updated"], 2)
-        self.assertEqual(res["hotkey"], "Ctrl+Alt+M")
-        self.assertIn("$sc.Hotkey = 'Ctrl+Alt+M'", mock_run.call_args[0][0][-1])
+    @unittest.skipUnless(sys.platform == "win32", "Pruebas COM exclusivas de Windows")
+    def test_sync_lnk_hotkeys_native_com_in_isolated_dirs(self):
+        from md2html.adapters.os_win32 import windows_installer
+
+        with patch.object(windows_installer, "notify_item_updated"), tempfile.TemporaryDirectory(
+            prefix="md2html_hk_com_"
+        ) as tmp_dir:
+            root = Path(tmp_dir)
+            desktop = root / "Desktop"
+            programs = root / "Programs"
+            target = sys.executable
+
+            desktop_lnk = desktop / windows_installer.SHORTCUT_FILENAME
+            programs_lnk = programs / windows_installer.SHORTCUT_FILENAME
+            windows_installer.create_or_update_shortcut(
+                lnk_path=desktop_lnk,
+                target_path=target,
+                arguments="markdown_to_html_app.py",
+                working_dir=str(root),
+            )
+            windows_installer.create_or_update_shortcut(
+                lnk_path=programs_lnk,
+                target_path=target,
+                arguments="markdown_to_html_app.py",
+                working_dir=str(root),
+            )
+
+            res = shortcut_hotkey.sync_lnk_hotkeys(
+                "Ctrl+Alt+M",
+                enabled=True,
+                desktop_dir=desktop,
+                programs_dir=programs,
+            )
+            self.assertTrue(res["success"], res.get("error"))
+            self.assertEqual(res["updated"], 2)
+            self.assertEqual(res["hotkey"], "Ctrl+Alt+M")
+            self.assertEqual(windows_installer.read_shortcut(desktop_lnk)["hotkey"], "Ctrl+Alt+M")
+            self.assertEqual(windows_installer.read_shortcut(programs_lnk)["hotkey"], "Ctrl+Alt+M")
+
+            res_clear = shortcut_hotkey.sync_lnk_hotkeys(
+                "Ctrl+Alt+M",
+                enabled=False,
+                desktop_dir=desktop,
+                programs_dir=programs,
+            )
+            self.assertTrue(res_clear["success"], res_clear.get("error"))
+            self.assertEqual(res_clear["updated"], 2)
+            self.assertEqual(windows_installer.read_shortcut(desktop_lnk)["hotkey"], "")
+            self.assertEqual(windows_installer.read_shortcut(programs_lnk)["hotkey"], "")
 
 
 class TestLifecyclePendingUiAction(unittest.TestCase):
