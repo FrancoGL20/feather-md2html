@@ -1,6 +1,6 @@
 # Markdown to HTML — Resumen Técnico para TI y Seguridad
 
-**Versión:** `2.1.0`  
+**Versión:** `2.1.1`  
 **Autor / Publicador:** Francisco Gutiérrez  
 **Tipo de software:** Herramienta local de productividad (conversor Markdown a HTML autónomo)  
 **Permisos requeridos:** Usuario estándar (sin privilegios de Administrador)

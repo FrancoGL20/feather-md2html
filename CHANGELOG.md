@@ -8,6 +8,30 @@ Todos los cambios notables de **Markdown to HTML Desktop App** se documentan en 
 
 ---
 
+## [2.1.1] - 2026-12-24
+
+### Added
+- **Resaltado y popover interactivo para enlaces locales (`local_link.css`, `local_link_client.js`):**
+  - Enlaces a archivos locales (`file:///...`, `C:\...`, `\\servidor\...`), rutas relativas (archivos, carpetas, referencias `:línea`/`#L...` y documentos `.html` hermanos) y deep links de aplicaciones (`vscode://`, `vscode-insiders://`, `cursor://`, `obsidian://`, `slack://`, `msteams://`, `ms-teams://`, `notion://`, `figma://`, `zoommtg://`, `ftp://`, `sftp://`, `conversation://`) se renderizan con resaltado discontinuo y un único popover flotante superior (`#local-link-popover`) con enlace accionable, botón *Copiar ruta*, aviso contextual, inyección condicional Zero-Bloatware (`has_local_links`) y silencio 100% para *Edge Leer en voz alta*.
+  - Soporte para protocolos directos `tel:` y `sms:`, autolinks `<file://...>`, destinos CommonMark `<ruta con espacios>` y normalización de imágenes locales Windows/UNC a `file://`.
+- **Transparencia y pruebas:**
+  - Documento técnico de seguridad [IT_SECURITY_OVERVIEW.md](IT_SECURITY_OVERVIEW.md) y suite ampliada a **306 pruebas automatizadas**.
+
+### Changed
+- **Higiene corporativa EDR:**
+  - Punto de entrada principal renombrado a `markdown_to_html_app.py` (con `app.py` como alias retrocompatible).
+  - Notificaciones de bandeja entregadas en proceso vía `Shell_NotifyIconW` (cero `powershell.exe -EncodedCommand`).
+  - Instalador nativo COM (`windows_installer.py` + `csc.exe`), retirando `install_shortcuts.ps1` y `launch.vbs`.
+
+### Security
+- Bloqueo explícito de esquemas peligrosos (`javascript:`, `vbscript:`, `data:`, `blob:` y esquemas desconocidos no permitidos) en enlaces e imágenes.
+- Escape estricto `escape_attr()` aplicado a todos los atributos HTML de enlaces, rutas locales, títulos e imágenes.
+
+### Fixed
+- Limpieza de directorios temporales segura en Windows (`safe_temp_dir`) en la suite de pruebas para evitar errores intermitentes `PermissionError: [WinError 32]` causados por bloqueos transitorios de Explorer/antivirus sobre accesos directos `.lnk`.
+
+---
+
 ## [2.1.0] - 2026-12-22
 
 ### Added

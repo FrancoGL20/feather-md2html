@@ -22,7 +22,7 @@ if str(APP_DIR) not in sys.path:
 
 import md2html
 from md2html.adapters.os_win32 import notifications, windows_installer
-from tests.test_helpers import IsolatedEnvironmentTestCase
+from tests.test_helpers import IsolatedEnvironmentTestCase, safe_temp_dir
 
 
 def _read_pe_version_info(exe_path: Path) -> dict:
@@ -207,7 +207,7 @@ class TestShortcutsScriptExecution(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_shortcuts_creation_and_removal_in_isolated_dirs(self):
         """Crear, leer y eliminar accesos directos .lnk via COM nativo en carpetas temporales."""
-        with tempfile.TemporaryDirectory(prefix="md2html_sc_") as tmp_dir:
+        with safe_temp_dir(prefix="md2html_sc_") as tmp_dir:
             temp_path = Path(tmp_dir)
             mock_desktop = temp_path / "Desktop"
             mock_programs = temp_path / "Programs"
@@ -253,7 +253,7 @@ class TestShortcutsScriptExecution(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_paths_with_spaces_handling(self):
         """Verificar manejo seguro de rutas con espacios en blanco en la instalación aislada."""
-        with tempfile.TemporaryDirectory(prefix="md2html spaces test_") as tmp_dir:
+        with safe_temp_dir(prefix="md2html spaces test_") as tmp_dir:
             tmp_root = Path(tmp_dir)
             spaced_path = tmp_root / "Carpeta Con Espacios De Usuario"
             spaced_path.mkdir(parents=True)
@@ -280,7 +280,7 @@ class TestShortcutsScriptExecution(unittest.TestCase):
         """Compilar MarkdownToHTML.exe vía csc.exe directo y validar PE metadata, .lnk y autostart."""
         from md2html.adapters.os_win32.autostart import build_autostart_command
 
-        with tempfile.TemporaryDirectory(prefix="md2html_launcher_") as tmp_dir:
+        with safe_temp_dir(prefix="md2html_launcher_") as tmp_dir:
             tmp_root = Path(tmp_dir)
             mock_app = tmp_root / "App Dir"
             mock_assets = mock_app / "assets"
@@ -350,7 +350,7 @@ class TestShortcutsScriptExecution(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_install_shortcuts_preserves_config_and_existing_lnk_hotkey(self):
         """Verificar que windows_installer preserve el atajo .lnk desde config.json junto con AUMID."""
-        with tempfile.TemporaryDirectory(prefix="md2html_hk_") as tmp_dir:
+        with safe_temp_dir(prefix="md2html_hk_") as tmp_dir:
             tmp_root = Path(tmp_dir)
             mock_app = tmp_root / "App"
             mock_assets = mock_app / "assets"
@@ -387,7 +387,7 @@ class TestShortcutsScriptExecution(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "Pruebas exclusivas para entorno Windows")
     def test_uninstall_is_idempotent(self):
         """Asegurar que ejecutar uninstall múltiples veces consecutivas en dirs aislados no lance error."""
-        with tempfile.TemporaryDirectory(prefix="md2html_uninst_") as tmp_dir:
+        with safe_temp_dir(prefix="md2html_uninst_") as tmp_dir:
             tmp_root = Path(tmp_dir)
             mock_desktop = tmp_root / "Desktop"
             mock_programs = tmp_root / "Programs"

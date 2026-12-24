@@ -21,7 +21,7 @@ if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
 import md_engine
-from tests.test_helpers import IsolatedEnvironmentTestCase
+from tests.test_helpers import IsolatedEnvironmentTestCase, safe_temp_dir
 
 
 class TestSlugify(unittest.TestCase):
@@ -1553,7 +1553,7 @@ class TestCodeBlockWrapFeature(unittest.TestCase):
 
     def test_converted_document_preserves_clean_code_and_features(self):
         """Verifica la generación completa de un documento HTML con código largo."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with safe_temp_dir(prefix="md2html_code_") as tmp_dir:
             md = (
                 "# Documento de Prueba\n\n"
                 "```powershell\n"
@@ -1574,7 +1574,7 @@ class TestCodeBlockWrapFeature(unittest.TestCase):
 
     def test_converted_document_preserves_tabs_and_indented_if_blocks_for_hanging_wrap(self):
         """Verifica que un bloque Groovy indentado con tabs compile sin errores y conserve su sangría exacta para wrap y copia."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with safe_temp_dir(prefix="md2html_code_") as tmp_dir:
             md = (
                 "# Prueba Sangria Colgante\n\n"
                 "```groovy\n"
