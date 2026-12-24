@@ -7,9 +7,11 @@ Ensures zero pollution of host files or user directories during testing.
 
 import os
 import sys
+import time
 import shutil
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
@@ -20,6 +22,27 @@ if str(APP_DIR) not in sys.path:
 
 import app
 import md_engine
+
+
+@contextmanager
+def safe_temp_dir(prefix: str = "md2html_"):
+    """Creates a temporary directory with Windows-safe cleanup (retries brief AV/Explorer locks)."""
+    tmp = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield tmp
+    finally:
+        for attempt in range(5):
+            try:
+                shutil.rmtree(tmp)
+                break
+            except PermissionError:
+                if attempt < 4:
+                    time.sleep(0.08 * (attempt + 1))
+                else:
+                    shutil.rmtree(tmp, ignore_errors=True)
+            except OSError:
+                shutil.rmtree(tmp, ignore_errors=True)
+                break
 
 
 class IsolatedEnvironmentTestCase(unittest.TestCase):

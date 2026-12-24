@@ -21,6 +21,7 @@ if str(APP_DIR) not in sys.path:
 
 from md2html.adapters.os_win32 import autostart, hotkeys, shortcut_hotkey
 from md2html.core.services.lifecycle_service import AppLifecycleState
+from tests.test_helpers import safe_temp_dir
 
 
 class TestHotkeyParsingAndValidation(unittest.TestCase):
@@ -165,7 +166,7 @@ class TestAutostartAdapter(unittest.TestCase):
         self.assertTrue(cmd.endswith("--tray"))
 
     def test_build_autostart_command_prefers_native_launcher_when_present(self):
-        with tempfile.TemporaryDirectory(prefix="md2html_auto_") as tmp_dir:
+        with safe_temp_dir(prefix="md2html_auto_") as tmp_dir:
             mock_app = Path(tmp_dir)
             exe = mock_app / autostart.LAUNCHER_EXE_NAME
             exe.write_bytes(b"MZ")
@@ -227,7 +228,7 @@ class TestShortcutHotkeySync(unittest.TestCase):
     def test_sync_lnk_hotkeys_native_com_in_isolated_dirs(self):
         from md2html.adapters.os_win32 import windows_installer
 
-        with patch.object(windows_installer, "notify_item_updated"), tempfile.TemporaryDirectory(
+        with patch.object(windows_installer, "notify_item_updated"), safe_temp_dir(
             prefix="md2html_hk_com_"
         ) as tmp_dir:
             root = Path(tmp_dir)
