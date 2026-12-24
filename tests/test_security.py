@@ -46,7 +46,8 @@ class TestSecurityDefenses(IsolatedEnvironmentTestCase):
         traversal_paths = [
             "/assets/../config.json",
             "/assets/../../app.py",
-            "/assets/..%2f..%2fconfig.json"
+            "/assets/../../markdown_to_html_app.py",
+            "/assets/..%2f..%2fconfig.json",
         ]
         for t_path in traversal_paths:
             url = f"{self.base_url}{t_path}"
@@ -150,6 +151,73 @@ class TestSecurityDefenses(IsolatedEnvironmentTestCase):
         parsed = json.loads(html_lib.unescape(raw_attr))
         self.assertEqual(parsed["rows"][0][0], "`<script>alert(3)</script>`")
         self.assertEqual(parsed["rows"][0][1], 'a" onclick="alert(4)')
+
+    def test_no_powershell_encoded_bypass_or_wscript_in_production_code(self):
+        """Ensure production .py/.bat files avoid powershell.exe, -EncodedCommand, -ExecutionPolicy, and wscript."""
+        py_files = list(APP_DIR.glob("*.py")) + list((APP_DIR / "md2html").rglob("*.py"))
+        bat_files = list(APP_DIR.glob("*.bat"))
+        forbidden_tokens = ("powershell.exe", "-encodedcommand", "-executionpolicy", "wscript.shell")
+
+        for f in py_files + bat_files:
+            if f.name == "syntax_highlighter.py":
+                continue
+            text = f.read_text(encoding="utf-8", errors="ignore").lower()
+            for token in forbidden_tokens:
+                self.assertNotIn(
+                    token,
+                    text,
+                    f"Token EDR-ruidoso '{token}' encontrado en archivo de producción: {f}",
+                )
+            if f.suffix == ".py":
+                self.assertNotIn(
+                    "launch.vbs",
+                    text,
+                    f"Referencia a launch.vbs encontrada en archivo Python: {f}",
+                )
+
+    def test_dangerous_and_unknown_uri_schemes_blocked(self):
+        """Ensure javascript, vbscript, data, blob, and unknown schemes never render links or popovers."""
+        payloads = [
+            "[XSS](javascript:alert(1))",
+            "[XSS](JaVaScRiPt:alert(1))",
+            "[XSS](java\tscript:alert(1))",
+            "[XSS](vbscript:msgbox(1))",
+            "[XSS](data:text/html,<script>alert(1)</script>)",
+            "[XSS](blob:https://evil.example/id)",
+            "[XSS](ms-msdt:id)",
+        ]
+        for md in payloads:
+            compiled = md_engine.inline_formatting(md)
+            self.assertNotIn("<a ", compiled, f"Payload no bloqueado: {md}")
+            self.assertNotIn("class=\"local-link", compiled, f"Payload generó local-link: {md}")
+            self.assertNotIn("data-local-href", compiled, f"Payload generó data-local-href: {md}")
+            self.assertEqual(compiled, "XSS", f"Payload debe degradarse a texto plano: {md}")
+
+    def test_dangerous_image_schemes_blocked(self):
+        """Ensure javascript/vbscript/data/blob schemes inside Markdown images never emit <img>."""
+        for md in (
+            "![Logo](javascript:alert(1))",
+            "![Logo](vbscript:msgbox(1))",
+            "![Logo](data:text/html,<script>alert(1)</script>)",
+            "![Logo](blob:https://evil.example/img)",
+        ):
+            compiled = md_engine.inline_formatting(md)
+            self.assertNotIn("<img", compiled, f"Imagen peligrosa no bloqueada: {md}")
+            self.assertEqual(compiled, "Logo")
+
+    def test_attribute_quotes_escaped_in_links_and_local_paths(self):
+        """Ensure quotes inside href, local paths, and optional titles cannot break out of HTML attributes."""
+        web_res = md_engine.inline_formatting('[x](https://example.com/a"onclick="alert(1))')
+        self.assertIn("&quot;onclick=&quot;", web_res)
+        self.assertNotIn('" onclick="', web_res)
+        self.assertNotIn('onclick="alert(1)"', web_res)
+
+        local_res = md_engine.inline_formatting('[x](file:///C:/a"onmouseover="alert(1))')
+        self.assertIn('class="local-link local-link-file"', local_res)
+        self.assertNotIn('onmouseover="alert(1)"', local_res)
+
+        title_res = md_engine.inline_formatting(r'[x](C:\doc.pdf "Ver \"guía\"")')
+        self.assertNotIn('"guía""', title_res)
 
     def _post_delete(self, payload: dict):
         import json

@@ -19,8 +19,8 @@ using System.Text;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.1.1.0")]
+[assembly: AssemblyFileVersion("2.1.1.0")]
 
 namespace MarkdownToHTML
 {
@@ -53,11 +53,13 @@ namespace MarkdownToHTML
             {
                 appDir = appDir.TrimEnd('\\', '/');
             }
-            string appPy = Path.Combine(appDir, "app.py");
+            string primaryPy = Path.Combine(appDir, "markdown_to_html_app.py");
+            string legacyPy = Path.Combine(appDir, "app.py");
+            string appPy = File.Exists(primaryPy) ? primaryPy : legacyPy;
 
             if (!File.Exists(appPy))
             {
-                ShowError("No se encontró el archivo principal 'app.py' en:\n" + appDir);
+                ShowError("No se encontró el archivo principal 'markdown_to_html_app.py' (ni 'app.py') en:\n" + appDir);
                 return 1;
             }
 

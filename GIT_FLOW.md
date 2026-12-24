@@ -145,6 +145,7 @@ sequenceDiagram
 - Respetar los estándares del proyecto:
   - **Zero-Bloatware:** Prohibido instalar paquetes externos en `pip` o librerías de Node.js.
   - **Compatibilidad con `pythonw.exe`:** Proteger accesos a `sys.stdout`/`sys.stderr`.
+  - **Higiene Corporativa (EDR):** Prohibido invocar `powershell.exe -EncodedCommand`, `-ExecutionPolicy Bypass` o lanzadores `.vbs` (`WScript.Shell`) en código de producción e instaladores.
   - **Apple OLED Dark Design:** Superficies oscuras, contrastes accesibles y animaciones con física de resorte.
 
 ### Fase 4: Aseguramiento de Calidad y Pruebas Unitarias (Test)
@@ -251,11 +252,11 @@ sequenceDiagram
 - **`MAJOR`** (`X+1.0.0`): cambios incompatibles (*breaking changes*) o reescrituras mayores.
 
 **Checklist de sincronización de versión** (validado por `test_app_version_synchronized_across_all_distribution_files`):
-1. `md2html/__init__.py` (`__version__ = "X.Y.Z"`)
-2. `install_shortcuts.ps1` (`$AppVersion = "X.Y.Z"`)
-3. `md2html/adapters/os_win32/launcher/MarkdownToHTML.cs` (`AssemblyVersion` y `AssemblyFileVersion` `"X.Y.Z.0"`)
-4. `assets/app.manifest` (`assemblyIdentity version="X.Y.Z.0"`)
-5. `CHANGELOG.md` y badge de versión en `README.md`
+1. `md2html/__init__.py` (`__version__ = "X.Y.Z"`, heredada automáticamente por `windows_installer.py` y `notifications.py`)
+2. `md2html/adapters/os_win32/launcher/MarkdownToHTML.cs` (`AssemblyVersion` y `AssemblyFileVersion` `"X.Y.Z.0"`)
+3. `assets/app.manifest` (`assemblyIdentity version="X.Y.Z.0"`)
+4. `CHANGELOG.md` y badge de versión en `README.md`
+5. `IT_SECURITY_OVERVIEW.md` *(referencia opcional de versión)*
 
 **Secuencia oficial:**
 1. Crear rama `release/vX.Y.Z` desde `develop`.

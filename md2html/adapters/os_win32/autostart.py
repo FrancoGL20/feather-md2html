@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Windows user-level autostart adapter via HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run.
-Requires no administrator privileges and launches app.py silently in tray mode (--tray).
+Requires no administrator privileges and launches markdown_to_html_app.py silently in tray mode (--tray).
 """
 
 from pathlib import Path
@@ -13,6 +13,8 @@ from typing import Optional, Tuple
 RUN_REGISTRY_SUBKEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 DEFAULT_APP_RUN_NAME = "MarkdownToHTML_App"
 LAUNCHER_EXE_NAME = "MarkdownToHTML.exe"
+APP_ENTRYPOINT_NAME = "markdown_to_html_app.py"
+LEGACY_ENTRYPOINT_NAME = "app.py"
 
 
 def resolve_launcher_executable(app_dir: Path) -> Optional[Path]:
@@ -51,7 +53,13 @@ def build_autostart_command(app_dir: Path, python_exe: Optional[str] = None) -> 
         if launcher is not None:
             return f'"{launcher}" --tray'
     exe = python_exe or resolve_pythonw_executable()
-    script_path = (Path(app_dir) / "app.py").resolve()
+    app_dir_path = Path(app_dir)
+    primary_script = app_dir_path / APP_ENTRYPOINT_NAME
+    legacy_script = app_dir_path / LEGACY_ENTRYPOINT_NAME
+    if not primary_script.exists() and legacy_script.exists():
+        script_path = legacy_script.resolve()
+    else:
+        script_path = primary_script.resolve()
     return f'"{exe}" "{script_path}" --tray'
 
 

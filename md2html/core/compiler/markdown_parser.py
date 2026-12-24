@@ -793,6 +793,7 @@ def parse_markdown(
         title_id = ""
 
     raw_body = "\n".join(html_blocks)
+    has_local_links = '<span class="local-link ' in raw_body
     final_body = math_ctx.restore_html(raw_body)
     final_title = smart_title or "Documento"
 
@@ -808,6 +809,7 @@ def parse_markdown(
         "has_math": math_ctx.has_math,
         "has_code": has_code,
         "has_table": has_table,
+        "has_local_links": has_local_links,
         "table_count": table_count,
         "code_count": code_count,
         "mermaid_count": mermaid_count,

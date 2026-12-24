@@ -2,52 +2,32 @@
 # -*- coding: utf-8 -*-
 """
 Windows Shell (.lnk) shortcut hotkey synchronizer.
-Updates the Hotkey property of existing Desktop and Start Menu shortcuts via PowerShell
-so the user can optionally launch the app via shortcut even when completely closed.
+Updates the Hotkey property of existing Desktop and Start Menu shortcuts via native
+COM (IShellLinkW / IPersistFile) — zero PowerShell and zero ExecutionPolicy Bypass.
 """
 
-import subprocess
+from pathlib import Path
 import sys
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-from md2html.adapters.os_win32.hotkeys import parse_hotkey
-
-CREATE_NO_WINDOW = 0x08000000
-
-_LNK_ALLOWED_MODS = frozenset({"Ctrl", "Alt", "Shift"})
-_LNK_ALLOWED_KEYS = frozenset(
-    [chr(c) for c in range(ord("A"), ord("Z") + 1)]
-    + [chr(d) for d in range(ord("0"), ord("9") + 1)]
-    + [f"F{i}" for i in range(1, 13)]
+from md2html.adapters.os_win32.windows_installer import (
+    SHORTCUT_FILENAME,
+    get_desktop_dir,
+    get_start_menu_programs_dir,
+    to_lnk_hotkey,
+    update_shortcut_hotkey,
 )
 
 
-def to_lnk_hotkey(combo: str) -> str:
-    """
-    Validates and converts a hotkey combo into a Windows Shell .lnk compatible string.
-    Returns '' if empty or incompatible (e.g. uses Win modifier or unsupported key).
-    """
-    if not isinstance(combo, str) or not combo.strip():
-        return ""
-    parsed = parse_hotkey(combo)
-    if parsed is None:
-        return ""
-    _mask, _vk, canonical = parsed
-    parts = canonical.split("+")
-    mods = parts[:-1]
-    key = parts[-1]
-
-    if not mods or any(m not in _LNK_ALLOWED_MODS for m in mods):
-        return ""
-    if key not in _LNK_ALLOWED_KEYS:
-        return ""
-    return canonical
-
-
-def sync_lnk_hotkeys(hotkey: str, enabled: bool) -> Dict[str, Any]:
+def sync_lnk_hotkeys(
+    hotkey: str,
+    enabled: bool,
+    desktop_dir: Optional[Path] = None,
+    programs_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
     """
     Synchronizes the .Hotkey property on existing 'Markdown to HTML.lnk' shortcuts
-    in Desktop and Start Menu Programs.
+    in Desktop and Start Menu Programs using native Windows COM.
     """
     if enabled and isinstance(hotkey, str) and hotkey.strip():
         target_hk = to_lnk_hotkey(hotkey)
@@ -69,46 +49,18 @@ def sync_lnk_hotkeys(hotkey: str, enabled: bool) -> Dict[str, Any]:
             "error": "Los accesos directos .lnk solo están disponibles en Windows.",
         }
 
-    # Escape single quotes for PowerShell literal safety
-    ps_hk = target_hk.replace("'", "''")
-    ps_script = (
-        "$ErrorActionPreference = 'Stop'; "
-        "$wsh = New-Object -ComObject WScript.Shell; "
-        "$paths = @("
-        "(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Markdown to HTML.lnk'), "
-        "(Join-Path ([Environment]::GetFolderPath('Programs')) 'Markdown to HTML.lnk')"
-        "); "
-        "$count = 0; "
-        "foreach ($p in $paths) { "
-        "if (Test-Path $p) { "
-        "$sc = $wsh.CreateShortcut($p); "
-        f"$sc.Hotkey = '{ps_hk}'; "
-        "$sc.Save(); "
-        "$count++ "
-        "} "
-        "}; "
-        "Write-Output $count"
-    )
-
     try:
-        res = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            creationflags=CREATE_NO_WINDOW,
+        desktop_path = Path(desktop_dir) if desktop_dir is not None else get_desktop_dir()
+        programs_path = (
+            Path(programs_dir) if programs_dir is not None else get_start_menu_programs_dir()
         )
-        if res.returncode != 0:
-            return {
-                "success": False,
-                "updated": 0,
-                "hotkey": target_hk,
-                "error": (res.stderr or "Error actualizando accesos directos .lnk").strip(),
-            }
-        try:
-            updated = int((res.stdout or "0").strip().splitlines()[-1])
-        except Exception:
-            updated = 0
+        updated = 0
+        for lnk_path in (
+            desktop_path / SHORTCUT_FILENAME,
+            programs_path / SHORTCUT_FILENAME,
+        ):
+            if lnk_path.is_file() and update_shortcut_hotkey(lnk_path, target_hk):
+                updated += 1
         return {
             "success": True,
             "updated": updated,

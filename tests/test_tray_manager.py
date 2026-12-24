@@ -169,12 +169,65 @@ class TestTrayManager(unittest.TestCase):
         self.assertEqual(captured["flags"], NIIF_USER | NIIF_LARGE_ICON)
         self.assertEqual(captured["hBalloonIcon"], 9999)
 
-    def test_notifications_build_toast_xml_and_fallback(self):
-        """Valida escape XML, truncado, launch URL y fallback de show_native_notification."""
+    def test_balloon_attribution_and_user_click_opens_url(self):
+        """Valida atribución en el cuerpo y apertura de launch_url con NIN_BALLOONUSERCLICK."""
+        from md2html.adapters.os_win32.system_tray import (
+            NIN_BALLOONTIMEOUT,
+            NIN_BALLOONUSERCLICK,
+            WM_TRAY_CALLBACK,
+        )
+
+        tray = tray_manager.TrayManager(icon_path=self.icon_path, log_callback=self._log)
+        tray._is_icon_added = True
+        tray.hwnd = 1234
+        tray.hicon = 5678
+        tray.hballoon_icon = 9999
+
+        captured = {}
+
+        def fake_notify(_msg, p_nid):
+            captured["info"] = p_nid._obj.szInfo
+            return 1
+
+        target_url = "file:///C:/Docs/report.html"
+        with patch.object(tray_manager.shell32, "Shell_NotifyIconW", side_effect=fake_notify):
+            ok = tray.show_balloon(
+                "HTML generado",
+                "Reporte",
+                attribution="42 ms · Biblioteca actualizada",
+                launch_url=target_url,
+            )
+        self.assertTrue(ok)
+        self.assertEqual(captured["info"], "Reporte\n42 ms · Biblioteca actualizada")
+
+        with patch("webbrowser.open", return_value=True) as mock_open:
+            ret = tray._window_proc(0, WM_TRAY_CALLBACK, 0, NIN_BALLOONUSERCLICK)
+            self.assertEqual(ret, 0)
+            time.sleep(0.08)
+            mock_open.assert_called_once_with(target_url)
+
+            # Second click must not re-open cleared URL
+            tray._window_proc(0, WM_TRAY_CALLBACK, 0, NIN_BALLOONUSERCLICK)
+            time.sleep(0.05)
+            mock_open.assert_called_once()
+
+        # Timeout clears pending URL so a later click does nothing
+        with patch.object(tray_manager.shell32, "Shell_NotifyIconW", side_effect=fake_notify):
+            tray.show_balloon("HTML generado", "Otro", launch_url="file:///C:/Docs/other.html")
+        tray._window_proc(0, WM_TRAY_CALLBACK, 0, NIN_BALLOONTIMEOUT)
+        with patch("webbrowser.open", return_value=True) as mock_open2:
+            tray._window_proc(0, WM_TRAY_CALLBACK, 0, NIN_BALLOONUSERCLICK)
+            time.sleep(0.05)
+            mock_open2.assert_not_called()
+
+    def test_notifications_in_process_and_no_powershell(self):
+        """Valida entrega directa en bandeja sin powershell.exe ni -EncodedCommand."""
+        import md2html
         from md2html.adapters.os_win32.notifications import (
             APP_AUMID,
             APP_DISPLAY_NAME,
             APP_PUBLISHER,
+            APP_VERSION,
             build_toast_xml,
             show_native_notification,
         )
@@ -182,6 +235,7 @@ class TestTrayManager(unittest.TestCase):
         self.assertEqual(APP_AUMID, "MarkdownToHTML.DesktopApp")
         self.assertEqual(APP_DISPLAY_NAME, "Markdown to HTML")
         self.assertEqual(APP_PUBLISHER, "Francisco Gutiérrez")
+        self.assertEqual(APP_VERSION, md2html.__version__)
 
         xml_out = build_toast_xml(
             title='HTML <generado> & "listo"',
@@ -199,19 +253,36 @@ class TestTrayManager(unittest.TestCase):
 
         fallback_mock = MagicMock()
         fallback_mock.show_balloon.return_value = True
-        with patch("md2html.adapters.os_win32.notifications.show_windows_toast", return_value=False):
-            ok = show_native_notification(
-                title="Título",
-                message="Mensaje",
-                fallback_tray=fallback_mock,
-                async_dispatch=False,
-            )
+        ok = show_native_notification(
+            title="Título",
+            message="Mensaje",
+            attribution="42 ms",
+            launch_url="file:///C:/Docs/demo.html",
+            fallback_tray=fallback_mock,
+            async_dispatch=False,
+        )
         self.assertTrue(ok)
         fallback_mock.show_balloon.assert_called_once_with(
             title="Título",
             message="Mensaje",
-            _skip_toast=True,
+            attribution="42 ms",
+            launch_url="file:///C:/Docs/demo.html",
         )
+
+        self.assertFalse(
+            show_native_notification(
+                title="Sin bandeja",
+                message="Mensaje",
+                fallback_tray=None,
+                async_dispatch=False,
+            )
+        )
+
+        notif_src = (
+            APP_DIR / "md2html" / "adapters" / "os_win32" / "notifications.py"
+        ).read_text(encoding="utf-8").lower()
+        self.assertNotIn("powershell", notif_src)
+        self.assertNotIn("encodedcommand", notif_src)
 
 
 if __name__ == "__main__":

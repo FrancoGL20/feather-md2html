@@ -22,7 +22,9 @@ La aplicación fue concebida bajo las siguientes premisas fundamentales:
 ```
 MarkdownToHTML_App/
 │
-├── app.py                     # Punto de entrada y fachada retrocompatible del servidor HTTP y ciclo de vida
+├── markdown_to_html_app.py    # Punto de entrada principal del servidor HTTP y ciclo de vida
+├── app.py                     # Alias retrocompatible hacia markdown_to_html_app.py
+├── IT_SECURITY_OVERVIEW.md    # Resumen técnico de seguridad para TI (solo 127.0.0.1, sin PowerShell)
 ├── md_engine.py               # Punto de entrada CLI y fachada retrocompatible del motor de compilación
 ├── math_engine.py             # Fachada retrocompatible del módulo matemático LaTeX
 ├── tray_manager.py            # Fachada retrocompatible del administrador del System Tray
@@ -57,23 +59,28 @@ MarkdownToHTML_App/
 │   │       ├── browser_launcher.py# Descubrimiento de Edge/Chrome, puertos y lanzamiento en modo --app
 │   │       ├── clipboard.py       # Lectura directa de portapapeles Win32 (CF_UNICODETEXT, cero avisos)
 │   │       ├── dialogs.py         # Selectores nativos de archivos y carpetas (tkinter oculto)
+│   │       ├── hotkeys.py         # Atajos globales Win32 (RegisterHotKey / HWND_MESSAGE)
 │   │       ├── mutex.py           # Guardián de instancia única mediante Named Mutex de kernel
-│   │       ├── system_tray.py     # Bandeja del sistema nativa (Shell_NotifyIconW y bucle Win32)
-│   │       └── window_manager.py  # Geometría adaptativa, DPI awareness y rastreo HWND (IsWindow)
+│   │       ├── notifications.py   # Registro AUMID y despacho de notificaciones en proceso (cero PowerShell)
+│   │       ├── shortcut_hotkey.py # Sincronización de atajos .lnk vía COM nativo (cero PowerShell)
+│   │       ├── system_tray.py     # Bandeja del sistema nativa (Shell_NotifyIconW, NIN_BALLOONUSERCLICK)
+│   │       ├── window_manager.py  # Geometría adaptativa, DPI awareness y rastreo HWND (IsWindow)
+│   │       ├── windows_installer.py # Instalador nativo COM (IShellLinkW/IPropertyStore), winreg y csc.exe
+│   │       └── launcher/MarkdownToHTML.cs # Lanzador nativo Win32 (apunta a markdown_to_html_app.py con fallback a app.py)
 │   │
 │   └── templates/             # CAPA DE RECURSOS Y PLANTILLAS DE DOCUMENTOS COMPILADOS
 │       ├── icons.py           # Catálogo de iconos vectoriales SVG (alertas y barra de navegación)
 │       ├── loader.py          # Cargador con caché en memoria RAM para plantillas y runtimes offline
 │       ├── html/              # Plantillas estructurales HTML (document.html, catalog.html, latest_redirect.html)
-│       ├── styles/            # Hojas de estilo modulares (document.css, math.css, catalog.css)
-│       └── scripts/           # Controladores JS cliente (mermaid_client.js)
+│       ├── styles/            # Hojas de estilo modulares (document.css, code.css, table.css, mermaid.css, math.css, local_link.css, catalog.css)
+│       └── scripts/           # Controladores JS cliente (code_client.js, table_client.js, mermaid_client.js, local_link_client.js)
 │
 ├── ui/                        # Interfaz gráfica SPA modularizada (Volcanic Amber & Deep Obsidian)
 │   ├── index.html             # Estructura semántica HTML5
 │   ├── styles.css             # Sistema de diseño CSS3 y tokens Volcanic Amber
 │   └── app.js                 # Lógica reactiva cliente, Web Worker de latidos y comunicación API
 │
-├── tests/                     # Suite exhaustiva modular (237 tests con unittest nativo, zero-bloatware)
+├── tests/                     # Suite exhaustiva modular (306 tests con unittest nativo, zero-bloatware)
 │   ├── __init__.py            # Inicializador de paquete de pruebas
 │   ├── test_helpers.py        # Clases base aisladas en carpetas temporales y mocks
 │   ├── test_md_engine.py      # 127 tests: AST, llamadas, tablas, kbd, listas anidadas, code wrap, syntax lexer, slugify, mermaid, latex math, caché
@@ -83,7 +90,7 @@ MarkdownToHTML_App/
 │   ├── test_window_geometry.py# 9 tests: Dimensiones responsivas de pantalla escritorio vs laptop
 │   ├── test_config_and_history.py # 16 tests: Configuración, retención saneada, límite de 10 ítems, purga de fantasmas, recarga selectiva, concurrencia multi-hilo, recuperación desde config.json.bak y protección ante io_error
 │   ├── test_installer_and_distribution.py # 9 tests: Integridad del instalador, accesos directos y portabilidad
-│   └── test_security.py       # 6 tests: Traversal defense en /assets/, protección y XSS en código resaltado
+│   └── test_security.py       # 6 tests: Traversal defense en /assets/, protección, XSS en código resaltado, bloqueo de esquemas peligrosos (javascript:, vbscript:, data:, blob:) y escape de atributos (escape_attr)
 │
 ├── assets/
 │   ├── app_icon.ico           # Icono multi-resolución en formato nativo Windows ICO (256x256)
@@ -94,13 +101,11 @@ MarkdownToHTML_App/
 │
 ├── config.template.json       # Plantilla limpia rastreada en Git para inicialización
 ├── config.json                # Configuración persistente local (en .gitignore, aislada de Git)
-├── run_tests.py               # Ejecutor maestro de suite integral (237 tests)
+├── run_tests.py               # Ejecutor maestro de suite integral (306 tests)
 ├── verify_app.py              # Suite de pruebas de humo rápidas (10 checks automatizados)
 ├── run.bat                    # Lanzador rápido por lotes de Windows (1 clic)
-├── launch.vbs                 # Lanzador secundario silencioso en VBScript
-├── instalar.bat               # Instalador nativo universal de 1 clic para Windows (%LOCALAPPDATA%)
-├── desinstalar.bat            # Desinstalador limpio de accesos directos y carpeta de programa
-└── install_shortcuts.ps1      # Generador/eliminador de accesos directos con icono en Escritorio y Menú Inicio
+├── instalar.bat               # Instalador nativo universal de 1 clic para Windows (%LOCALAPPDATA%, sin PowerShell)
+└── desinstalar.bat            # Desinstalador limpio de accesos directos, registro HKCU y carpeta de programa
 ```
 
 ---
@@ -112,7 +117,7 @@ sequenceDiagram
     autonumber
     actor Usuario
     participant Shortcut as Acceso Directo (.lnk)
-    participant AppEntry as app.py (Entrypoint)
+    participant AppEntry as markdown_to_html_app.py
     participant AdapterHTTP as md2html.adapters.http
     participant Edge as Microsoft Edge (--app)
     participant CoreService as md2html.core.services
@@ -120,7 +125,7 @@ sequenceDiagram
     participant Disk as Directorio Raíz (HTMLs)
 
     Usuario->>Shortcut: Doble clic en Escritorio o Menú Inicio
-    Shortcut->>AppEntry: Ejecuta app.py silenciosamente (pythonw.exe)
+    Shortcut->>AppEntry: Ejecuta markdown_to_html_app.py silenciosamente (MarkdownToHTML.exe -> pythonw.exe)
     AppEntry->>AdapterHTTP: Inicia ThreadingHTTPServer + HttpRouter
     AppEntry->>Edge: Lanza msedge.exe --app=http://127.0.0.1:port
     Edge->>AdapterHTTP: GET / (Carga ui/index.html, /styles.css, /app.js)
@@ -185,7 +190,9 @@ El parser implementa un compilador de un solo paso que procesa el documento lín
    - Atajos de teclado `[[kbd:Ctrl+C]]` -> `<kbd>Ctrl+C</kbd>`.
    - Negrita `**` o `__`, cursiva `*` o `_`, tachado `~~`.
    - Enlaces intra-documento `[texto](#ancla)`: vinculados directamente con slugify al ID del encabezado sin recargar ni abrir nueva pestaña (`target="_self"` implícito).
-   - Enlaces externos `[texto](url)` con apertura segura (`target="_blank" rel="noopener noreferrer"`).
+   - Enlaces externos (`http://`, `https://`, `mailto:`, `www.`) con apertura segura (`target="_blank" rel="noopener noreferrer"`), y protocolos de comunicación directa (`tel:`, `sms:`) sin `target="_blank"`.
+   - **Enlaces locales, rutas relativas y deep links de aplicaciones (`local_link.css` + `local_link_client.js`):** Rutas absolutas (`file:///...`, `C:\...`, `\\servidor\...`), rutas relativas (archivos, carpetas, referencias `:línea`/`#L...` y `.html` hermanos), autolinks `<file://...>`, destinos CommonMark `<ruta con espacios>` y deep links aprobados (`vscode://`, `cursor://`, `obsidian://`, `slack://`, `msteams://`, `notion://`, `figma://`, `zoommtg://`, `ftp://`, `sftp://`, `conversation://`) se renderizan como `<span class="local-link ...">` con resaltado discontinuo y un único popover flotante superior (`#local-link-popover`, 100% silencioso para *Leer en voz alta* vía `aria-hidden="true"` + `.ui-text`) con enlace accionable, botón *Copiar ruta* y aviso contextual; inyección condicional Zero-Bloatware (`has_local_links`). El TOC lateral (`clean_markdown_inline`) conserva texto plano limpio.
+   - **Seguridad XSS en enlaces e imágenes:** Lista explícita de esquemas bloqueados (`javascript:`, `vbscript:`, `data:`, `blob:` y esquemas desconocidos no permitidos), normalización de imágenes locales Windows/UNC a `file://` y uso de `escape_attr()` en todos los atributos HTML.
    - Imágenes `![alt](url)` estilizadas con radios concéntricos.
    - Badges de estado automáticos: `[PASS]`, `[FAIL]`, `[WARN]`, `[INFO]`, `[OK]`, `[ERROR]`.
 8. **Diagramas Mermaid 100% Offline e Interactivos (`markdown_parser.py` + `templates/scripts/mermaid_client.js`):**
@@ -286,9 +293,9 @@ Para garantizar portabilidad y autocontención absoluta sin vulnerar la premisa 
 
 ---
 
-## 5. Especificación del Servidor Backend (`md2html/adapters/http/`, `md2html/core/services/lifecycle_service.py` y `app.py`)
+## 5. Especificación del Servidor Backend (`md2html/adapters/http/`, `md2html/core/services/lifecycle_service.py` y `markdown_to_html_app.py`)
 
-El archivo `app.py` actúa como punto de entrada ligero y fachada retrocompatible que ensambla los servicios de ciclo de vida (`AppLifecycleState`), el repositorio de configuración (`JsonConfigRepository`), los adaptadores Win32 y el servidor HTTP (`AppRequestHandler` con `HttpRouter`).
+El archivo `markdown_to_html_app.py` (con `app.py` como alias retrocompatible exacto) actúa como punto de entrada principal que ensambla los servicios de ciclo de vida (`AppLifecycleState`), el repositorio de configuración (`JsonConfigRepository`), los adaptadores Win32 y el servidor HTTP (`AppRequestHandler` con `HttpRouter`).
 
 ### 5.1. Manejo del Ciclo de Vida y Watchdog Defensivo Multicapa
 
@@ -313,12 +320,13 @@ El estado de ejecución reside encapsulado en `AppLifecycleState` (`md2html/core
     - Lecturas sin cambios omiten escrituras a disco (*dirty tracking*). Errores transitorios de E/S (`io_error`) nunca sobrescriben `config.json` con valores por defecto; ante JSON corrupto (`corrupt`) se intenta recuperar primero desde `config.json.bak`, registrando todo en `debug_log.txt` (`log_debug`).
     - Las mutaciones HTTP *read-modify-write* (`/api/config`, `/api/shutdown`, `/api/browse-folder`, y `_persist_recents_only` para historial/eliminación/retención) pasan obligatoriamente por `update_config(updater)`. En el frontend (`ui/app.js`), `postConfigPatch()` serializa los guardados y protege contra respuestas obsoletas de `loadConfig()`.
 
-### 5.2. Interoperabilidad de Módulos y Estado Único (`__main__` vs `app`)
+### 5.2. Interoperabilidad de Módulos y Estado Único (`__main__` vs `markdown_to_html_app` vs `app`)
 
-Al invocar la aplicación desde la línea de comandos o accesos directos (`pythonw.exe app.py`), Python ejecuta el script bajo el espacio de nombres `__main__`. Para evitar que adaptadores modulares internos (`md2html/adapters/http/handlers.py`) que importan `app` generen una segunda instancia desacoplada de `AppLifecycleState` en memoria:
-- `app.py` registra canónicamente `sys.modules["app"] = sys.modules["__main__"]` inmediatamente al iniciar si `__name__ == "__main__"`.
+Al invocar la aplicación desde la línea de comandos o accesos directos (`pythonw.exe markdown_to_html_app.py`), Python ejecuta el script bajo el espacio de nombres `__main__`. Para evitar que adaptadores modulares internos (`md2html/adapters/http/handlers.py`) o tests heredados que importan `app` generen una segunda instancia desacoplada de `AppLifecycleState` en memoria:
+- `markdown_to_html_app.py` registra canónicamente `sys.modules["markdown_to_html_app"]` y `sys.modules["app"]` apuntando a `sys.modules["__main__"]` si `__name__ == "__main__"`.
+- `app.py` asigna `sys.modules[__name__] = _impl` al importarse, garantizando identidad exacta (`app is markdown_to_html_app`).
 - `AppRequestHandler.runtime_facade` se vincula explícitamente a `sys.modules[__name__]`.
-- La propiedad `_rt` en `handlers.py` resuelve primero hacia `runtime_facade`, luego hacia `sys.modules["app"]`, luego hacia `sys.modules["__main__"]` y finalmente como fallback a `import app`. Esto asegura un único estado de ciclo de vida consistente en todo el proceso.
+- La propiedad `_rt` en `handlers.py` resuelve primero hacia `runtime_facade`, luego hacia `sys.modules["markdown_to_html_app"]`, luego `sys.modules["app"]`, luego `sys.modules["__main__"]` y finalmente `import markdown_to_html_app`.
 
 ### 5.3. Compatibilidad con `pythonw.exe`
 
@@ -405,8 +413,8 @@ La aplicación incluye integración nativa con el área de notificación de Wind
    - *📂 Abrir Carpeta de Documentos* (abre el Explorador de Windows en la carpeta destino).
    - *📚 Ver Biblioteca (index.html)* (abre el catálogo en el navegador).
    - *❌ Salir completamente* (destruye el icono con `NIM_DELETE` y apaga el proceso limpiamente).
-4. **Notificación en Globo (Balloon Tip):**
-   - Al cerrar la ventana por primera vez, muestra una notificación nativa de Windows indicando que la app sigue activa en la bandeja del sistema.
+4. **Notificación en Globo Nativa (cero PowerShell):**
+   - Todas las notificaciones (incluyendo el aviso de primera minimización a la bandeja y conversión rápida desde el portapapeles) se envían directamente en proceso mediante `Shell_NotifyIconW` (`NIIF_USER | NIIF_LARGE_ICON`). Al hacer clic (`NIN_BALLOONUSERCLICK`), abre el HTML recién generado si tiene `launch_url`.
 5. **Guardián de Instancia Única (*Single Instance Guard*):**
    - Utiliza un Named Mutex de Windows (`Local\MarkdownToHTML_App_SingleInstance_Mutex`).
    - Si el usuario ejecuta nuevamente `run.bat` o el acceso directo cuando la app ya está en la bandeja, la nueva instancia detecta el mutex, envía una petición a `/api/open-app` para traer la ventana al frente, y finaliza de inmediato en < 5 ms, evitando procesos e iconos duplicados.
@@ -464,18 +472,19 @@ La interfaz SPA está desacoplada en tres módulos limpios bajo `ui/` sin librer
 
 ## 7. Creación y Mantenimiento de Accesos Directos en Windows
 
-### 7.1. Arquitectura del Acceso Directo `.lnk`
+### 7.1. Arquitectura del Acceso Directo `.lnk` (COM Nativo sin PowerShell)
 
-El script [install_shortcuts.ps1](file:///c:/General/MarkdownToHTML_App/install_shortcuts.ps1) utiliza la interfaz COM `WScript.Shell` para registrar los accesos directos en el sistema operativo:
+El módulo [windows_installer.py](file:///c:/General/MarkdownToHTML_App/md2html/adapters/os_win32/windows_installer.py) utiliza las interfaces COM nativas de Windows (`IShellLinkW`, `IPersistFile`, `IPropertyStore` y `SHChangeNotify`) junto con `winreg` y `csc.exe` directo para registrar la aplicación sin invocar `powershell.exe` ni `-ExecutionPolicy Bypass`:
 
-- **Ruta en Escritorio:** `[Environment]::GetFolderPath('Desktop')\Markdown to HTML.lnk`
-- **Ruta en Menú Inicio:** `[Environment]::GetFolderPath('Programs')\Markdown to HTML.lnk`
+- **Ruta en Escritorio:** `SHGetFolderPathW(CSIDL_DESKTOPDIRECTORY)\Markdown to HTML.lnk`
+- **Ruta en Menú Inicio:** `SHGetFolderPathW(CSIDL_PROGRAMS)\Markdown to HTML.lnk`
 
 **Propiedades Configuradas en el Acceso Directo:**
-- `TargetPath`: Ruta absoluta al binario `pythonw.exe`.
-- `Arguments`: `"app.py"` (usar únicamente el nombre del archivo evita conflictos con espacios en rutas largas de Windows).
-- `WorkingDirectory`: Directorio donde reside `app.py`.
-- `IconLocation`: Ruta al archivo `assets\app_icon.ico,0`.
+- `TargetPath`: `MarkdownToHTML.exe` (compilado desde `MarkdownToHTML.cs`, apuntando a `markdown_to_html_app.py` con fallback a `app.py`); si `csc.exe` no está disponible, apunta directamente a `pythonw.exe` con argumento `markdown_to_html_app.py`.
+- `WorkingDirectory`: Directorio de instalación (`%LOCALAPPDATA%\Programs\MarkdownToHTML_App`).
+- `IconLocation`: `MarkdownToHTML.exe,0` o `assets\app_icon.ico,0`.
+- `AppUserModelID`: `MarkdownToHTML.DesktopApp` (estampado vía `IPropertyStore`).
+- `Hotkey`: Preservado desde `config.json` o desde accesos directos previos y sincronizado en vivo desde `shortcut_hotkey.py`.
 
 ---
 

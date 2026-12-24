@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Native Windows 10/11 Toast Notifications and AppUserModelID (AUMID) registration.
-Ensures notifications display the proper application name ('Markdown to HTML') and
-vector icon instead of generic 'Python' with a legacy blue info balloon icon.
+Native Windows notification helper and AppUserModelID (AUMID) registration.
+Delivers notifications directly through TrayManager (Win32 Shell_NotifyIconW)
+in-process with zero external subprocess invocations.
 """
 
-import base64
 from pathlib import Path
-import subprocess
 import sys
 import threading
 from typing import Any, Callable, Optional
 from xml.sax.saxutils import escape as _xml_escape
 
+from md2html import __version__ as _PKG_VERSION
+
 APP_AUMID = "MarkdownToHTML.DesktopApp"
 APP_DISPLAY_NAME = "Markdown to HTML"
 APP_PUBLISHER = "Francisco Gutiérrez"
-APP_VERSION = "2.0.0"
+APP_VERSION = _PKG_VERSION
 
 AUMID_REGISTRY_PREFIX = r"Software\Classes\AppUserModelId"
-CREATE_NO_WINDOW = 0x08000000
 
 _registered_aumids: set = set()
 _reg_lock = threading.Lock()
@@ -67,8 +66,8 @@ def ensure_aumid_registered(
     force: bool = False,
 ) -> bool:
     """
-    Idempotently registers HKCU\\Software\\Classes\\AppUserModelId\\<aumid> so Windows 10/11
-    Toast Notifications show the branded app name and custom icon (no admin rights needed).
+    Idempotently registers HKCU\\Software\\Classes\\AppUserModelId\\<aumid> so Windows
+    notifications and taskbar grouping display the branded app name and custom icon.
     """
     if sys.platform != "win32" or not aumid:
         return False
@@ -111,7 +110,7 @@ def build_toast_xml(
     launch_url: str = "",
     silent: bool = False,
 ) -> str:
-    """Builds a clean Windows 10/11 ToastGeneric XML payload with strict escaping."""
+    """Builds a clean Windows ToastGeneric XML payload with strict escaping."""
     safe_title = _escape_xml(_truncate(title, 80))
     safe_msg = _escape_xml(_truncate(message, 160))
     safe_attr = _escape_xml(_truncate(attribution, 80)) if attribution else ""
@@ -137,81 +136,6 @@ def build_toast_xml(
     return "\n".join(lines)
 
 
-def _build_toast_powershell_command(toast_xml: str, aumid: str) -> str:
-    """Encodes the WinRT toast invocation script in UTF-16LE Base64 for safe execution."""
-    xml_b64 = base64.b64encode(toast_xml.encode("utf-8")).decode("ascii")
-    safe_aumid = str(aumid or APP_AUMID).replace("'", "''")
-    ps_script = (
-        "$ErrorActionPreference = 'Stop'; "
-        "[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; "
-        "[void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]; "
-        f"$xmlText = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('{xml_b64}')); "
-        "$doc = New-Object Windows.Data.Xml.Dom.XmlDocument; "
-        "$doc.LoadXml($xmlText); "
-        "$toast = New-Object Windows.UI.Notifications.ToastNotification $doc; "
-        "$toast.Tag = 'md2html-latest'; "
-        "$toast.Group = 'md2html'; "
-        f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{safe_aumid}').Show($toast)"
-    )
-    return base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
-
-
-def show_windows_toast(
-    title: str,
-    message: str,
-    *,
-    attribution: str = "",
-    launch_url: str = "",
-    aumid: str = APP_AUMID,
-    silent: bool = False,
-    app_dir: Optional[Path] = None,
-    log_callback: Optional[Callable[[str], None]] = None,
-) -> bool:
-    """Displays a native Windows 10/11 Toast Notification via WinRT PowerShell."""
-    if sys.platform != "win32":
-        return False
-
-    log = log_callback or (lambda _m: None)
-    if app_dir is not None:
-        ensure_aumid_registered(app_dir=app_dir, aumid=aumid)
-
-    toast_xml = build_toast_xml(
-        title=title,
-        message=message,
-        attribution=attribution,
-        launch_url=launch_url,
-        silent=silent,
-    )
-    encoded_cmd = _build_toast_powershell_command(toast_xml, aumid)
-
-    try:
-        res = subprocess.run(
-            [
-                "powershell.exe",
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-EncodedCommand",
-                encoded_cmd,
-            ],
-            capture_output=True,
-            text=True,
-            errors="replace",
-            timeout=8,
-            creationflags=CREATE_NO_WINDOW,
-        )
-        if res.returncode == 0:
-            log(f"[Notifications] Toast WinRT enviado ({title})")
-            return True
-        err = (res.stderr or "").strip()
-        log(f"[Notifications] Aviso en Toast WinRT (rc={res.returncode}): {err[:240]}")
-        return False
-    except Exception as exc:
-        log(f"[Notifications] Aviso invocando Toast WinRT: {exc}")
-        return False
-
-
 def show_native_notification(
     title: str,
     message: str,
@@ -226,39 +150,39 @@ def show_native_notification(
     log_callback: Optional[Callable[[str], None]] = None,
 ) -> bool:
     """
-    Shows a branded Windows 10/11 Toast notification, falling back safely to the tray
-    balloon (custom large icon, never blue info circle) if WinRT fails.
+    Shows a branded notification directly through TrayManager (Shell_NotifyIconW).
+    Runs completely in-process with zero external shell or scripting subprocesses.
     """
+    del silent
+    log = log_callback or (lambda _m: None)
+
     def _deliver() -> bool:
-        ok = show_windows_toast(
-            title=title,
-            message=message,
-            attribution=attribution,
-            launch_url=launch_url,
-            aumid=aumid,
-            silent=silent,
-            app_dir=app_dir,
-            log_callback=log_callback,
-        )
-        if not ok and fallback_tray is not None:
-            try:
-                return bool(
-                    fallback_tray.show_balloon(
-                        title=title,
-                        message=message,
-                        _skip_toast=True,
-                    )
+        if app_dir is not None:
+            ensure_aumid_registered(app_dir=app_dir, aumid=aumid)
+
+        if fallback_tray is None:
+            log(f"[Notifications] Bandeja no disponible para mostrar notificación ({title}).")
+            return False
+
+        try:
+            return bool(
+                fallback_tray.show_balloon(
+                    title=title,
+                    message=message,
+                    attribution=attribution,
+                    launch_url=launch_url,
                 )
-            except TypeError:
-                try:
-                    return bool(fallback_tray.show_balloon(title=title, message=message))
-                except Exception:
-                    return False
+            )
+        except TypeError:
+            try:
+                return bool(fallback_tray.show_balloon(title=title, message=message))
             except Exception:
                 return False
-        return ok
+        except Exception as exc:
+            log(f"[Notifications] Aviso mostrando notificación en bandeja: {exc}")
+            return False
 
     if async_dispatch:
-        threading.Thread(target=_deliver, daemon=True, name="NativeToastNotify").start()
+        threading.Thread(target=_deliver, daemon=True, name="NativeTrayNotify").start()
         return True
     return _deliver()
