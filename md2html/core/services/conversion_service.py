@@ -42,6 +42,8 @@ from md2html.templates.loader import (
     get_code_styles,
     get_document_base_styles,
     get_html_doc_template,
+    get_local_link_client_js,
+    get_local_link_styles,
     get_math_styles,
     get_mermaid_client_js,
     get_mermaid_runtime_code,
@@ -227,6 +229,10 @@ def convert_and_update_library(
     math_injection = ""
     if parsed.get("has_math"):
         math_injection = generate_math_scripts()
+
+    local_link_injection = ""
+    if parsed.get("has_local_links"):
+        local_link_injection = f"  <script>\n{get_local_link_client_js()}\n  </script>"
 
     has_toc = bool(parsed.get("toc"))
     safe_toc_collapsed = bool(toc_collapsed) and has_toc
@@ -418,6 +424,8 @@ def convert_and_update_library(
         raw_styles += get_mermaid_styles()
     if parsed.get("has_math"):
         raw_styles += get_math_styles()
+    if parsed.get("has_local_links"):
+        raw_styles += get_local_link_styles()
     template = _compact_template(get_html_doc_template())
     html_out = template.format(
         title=escape(final_title),
@@ -460,6 +468,7 @@ def convert_and_update_library(
         table_scripts=table_injection,
         mermaid_scripts=mermaid_injection,
         math_scripts=math_injection,
+        local_link_scripts=local_link_injection,
     )
 
     with open(out_path, "w", encoding="utf-8") as f:

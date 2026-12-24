@@ -48,6 +48,11 @@ def get_table_styles() -> str:
     return "\n" + _read_template_file("styles/table.css")
 
 
+def get_local_link_styles() -> str:
+    """Returns CSS styles for highlighted local links and the shared hover popover."""
+    return "\n" + _read_template_file("styles/local_link.css")
+
+
 def get_document_base_styles() -> str:
     """Returns base document CSS without code blocks, tables, Mermaid, or MathJax rules."""
     return "\n" + _read_template_file("styles/document.css")
@@ -81,6 +86,11 @@ def get_code_client_js() -> str:
 def get_table_client_js() -> str:
     """Returns client-side JS controller for interactive table blocks."""
     return "\n" + _read_template_file("scripts/table_client.js")
+
+
+def get_local_link_client_js() -> str:
+    """Returns client-side JS controller for highlighted local links and hover popover."""
+    return "\n" + _read_template_file("scripts/local_link_client.js")
 
 
 def get_html_doc_template() -> str:
