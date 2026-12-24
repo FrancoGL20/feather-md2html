@@ -175,6 +175,50 @@ class TestSecurityDefenses(IsolatedEnvironmentTestCase):
                     f"Referencia a launch.vbs encontrada en archivo Python: {f}",
                 )
 
+    def test_dangerous_and_unknown_uri_schemes_blocked(self):
+        """Ensure javascript, vbscript, data, blob, and unknown schemes never render links or popovers."""
+        payloads = [
+            "[XSS](javascript:alert(1))",
+            "[XSS](JaVaScRiPt:alert(1))",
+            "[XSS](java\tscript:alert(1))",
+            "[XSS](vbscript:msgbox(1))",
+            "[XSS](data:text/html,<script>alert(1)</script>)",
+            "[XSS](blob:https://evil.example/id)",
+            "[XSS](ms-msdt:id)",
+        ]
+        for md in payloads:
+            compiled = md_engine.inline_formatting(md)
+            self.assertNotIn("<a ", compiled, f"Payload no bloqueado: {md}")
+            self.assertNotIn("class=\"local-link", compiled, f"Payload generó local-link: {md}")
+            self.assertNotIn("data-local-href", compiled, f"Payload generó data-local-href: {md}")
+            self.assertEqual(compiled, "XSS", f"Payload debe degradarse a texto plano: {md}")
+
+    def test_dangerous_image_schemes_blocked(self):
+        """Ensure javascript/vbscript/data/blob schemes inside Markdown images never emit <img>."""
+        for md in (
+            "![Logo](javascript:alert(1))",
+            "![Logo](vbscript:msgbox(1))",
+            "![Logo](data:text/html,<script>alert(1)</script>)",
+            "![Logo](blob:https://evil.example/img)",
+        ):
+            compiled = md_engine.inline_formatting(md)
+            self.assertNotIn("<img", compiled, f"Imagen peligrosa no bloqueada: {md}")
+            self.assertEqual(compiled, "Logo")
+
+    def test_attribute_quotes_escaped_in_links_and_local_paths(self):
+        """Ensure quotes inside href, local paths, and optional titles cannot break out of HTML attributes."""
+        web_res = md_engine.inline_formatting('[x](https://example.com/a"onclick="alert(1))')
+        self.assertIn("&quot;onclick=&quot;", web_res)
+        self.assertNotIn('" onclick="', web_res)
+        self.assertNotIn('onclick="alert(1)"', web_res)
+
+        local_res = md_engine.inline_formatting('[x](file:///C:/a"onmouseover="alert(1))')
+        self.assertIn('class="local-link local-link-file"', local_res)
+        self.assertNotIn('onmouseover="alert(1)"', local_res)
+
+        title_res = md_engine.inline_formatting(r'[x](C:\doc.pdf "Ver \"guía\"")')
+        self.assertNotIn('"guía""', title_res)
+
     def _post_delete(self, payload: dict):
         import json
         url = f"{self.base_url}/api/delete-document"

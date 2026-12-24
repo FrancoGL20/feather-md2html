@@ -366,12 +366,42 @@ class TestInlineFormatting(unittest.TestCase):
             self.assertIn('target="_blank"', r)
             self.assertIn('rel="noopener noreferrer"', r)
 
-    def test_markdown_links_file_protocols_deactivated(self):
-        self.assertEqual(md_engine.inline_formatting("[Manual](manual.pdf)"), "Manual")
-        self.assertEqual(md_engine.inline_formatting(r"[Reporte](C:\Users\doc.docx)"), "Reporte")
-        self.assertEqual(md_engine.inline_formatting("[Nota](file:///C:/doc.txt)"), "Nota")
-        self.assertEqual(md_engine.inline_formatting("[Especificacion](spec.md)"), "Especificacion")
-        self.assertEqual(md_engine.inline_formatting(r"[Red](\\servidor\share\doc.xlsx)"), "Red")
+    def test_markdown_links_local_files_highlighted_with_popover_metadata(self):
+        res_pdf = md_engine.inline_formatting("[Manual](manual.pdf)")
+        self.assertIn('<span class="local-link local-link-relative"', res_pdf)
+        self.assertIn('data-local-kind="relative"', res_pdf)
+        self.assertIn('data-local-href="manual.pdf"', res_pdf)
+        self.assertIn('data-local-path="manual.pdf"', res_pdf)
+        self.assertIn('data-local-copy="manual.pdf"', res_pdf)
+        self.assertIn(">Manual</span>", res_pdf)
+        self.assertNotIn("<a ", res_pdf)
+
+        res_win = md_engine.inline_formatting(r"[Reporte](C:\Users\doc.docx)")
+        self.assertIn('<span class="local-link local-link-file"', res_win)
+        self.assertIn('data-local-kind="file"', res_win)
+        self.assertIn('data-local-href="file:///C:/Users/doc.docx"', res_win)
+        self.assertIn(r'data-local-path="C:\Users\doc.docx"', res_win)
+        self.assertIn(r'data-local-copy="C:\Users\doc.docx"', res_win)
+        self.assertIn(">Reporte</span>", res_win)
+
+        res_file = md_engine.inline_formatting("[Nota](file:///C:/doc.txt)")
+        self.assertIn('<span class="local-link local-link-file"', res_file)
+        self.assertIn('data-local-href="file:///C:/doc.txt"', res_file)
+        self.assertIn(r'data-local-path="C:\doc.txt"', res_file)
+        self.assertIn(r'data-local-copy="C:\doc.txt"', res_file)
+        self.assertIn(">Nota</span>", res_file)
+
+        res_md = md_engine.inline_formatting("[Especificacion](spec.md)")
+        self.assertIn('data-local-kind="relative"', res_md)
+        self.assertIn('data-local-href="spec.md"', res_md)
+        self.assertIn(">Especificacion</span>", res_md)
+
+        res_unc = md_engine.inline_formatting(r"[Red](\\servidor\share\doc.xlsx)")
+        self.assertIn('<span class="local-link local-link-file"', res_unc)
+        self.assertIn('data-local-href="file://servidor/share/doc.xlsx"', res_unc)
+        self.assertIn(r'data-local-path="\\servidor\share\doc.xlsx"', res_unc)
+        self.assertIn(r'data-local-copy="\\servidor\share\doc.xlsx"', res_unc)
+        self.assertIn(">Red</span>", res_unc)
 
     def test_markdown_links_with_optional_titles(self):
         text = '[Google](https://www.google.com "Buscador Google")'
@@ -1596,7 +1626,15 @@ class TestBugfixRegressions202611(unittest.TestCase):
             "Analyzed scenario_34.md:L288-1087</p>",
             body,
         )
-        self.assertIn("<p>Los escenarios <strong>34 y 35</strong> están consolidados en Coaching.feature.</p>", body)
+        self.assertIn(
+            '<p>Los escenarios <strong>34 y 35</strong> están consolidados en '
+            '<span class="local-link local-link-file" tabindex="0" role="button" aria-haspopup="dialog" '
+            'data-local-kind="file" '
+            'data-local-href="file:///C:/repo/Coaching.feature#L508-L541" '
+            r'data-local-path="C:\repo\Coaching.feature#L508-L541" '
+            r'data-local-copy="C:\repo\Coaching.feature">Coaching.feature</span>.</p>',
+            body,
+        )
 
     def test_toc_strips_markdown_links_and_generates_clean_heading_slugs(self):
         """Regression test for Bug 3 (`índice con links.md`): TOC entries and heading IDs must strip link targets."""
@@ -1625,9 +1663,15 @@ class TestBugfixRegressions202611(unittest.TestCase):
         self.assertNotIn("[L512]", toc)
         self.assertNotIn("https://example.com", toc)
 
-        # Heading anchors in body must match clean TOC slugs and not include file paths
+        # Heading anchors in body must match clean TOC slugs and wrap local link with popover metadata
         self.assertIn(
-            '<h3 id="paso-3-abrir-el-formulario-de-observacion-l512">Paso 3: Abrir el formulario de observación (L512)</h3>',
+            '<h3 id="paso-3-abrir-el-formulario-de-observacion-l512">Paso 3: Abrir el formulario de observación ('
+            '<span class="local-link local-link-file" tabindex="0" role="button" aria-haspopup="dialog" '
+            'data-local-kind="file" '
+            'data-local-href="file:///C:/Users/FranciscoGutierrezLo/Rebus/qa/Include/features/Labor/LaborHub/Coaching.feature#L512" '
+            r'data-local-path="C:\Users\FranciscoGutierrezLo\Rebus\qa\Include\features\Labor\LaborHub\Coaching.feature#L512" '
+            r'data-local-copy="C:\Users\FranciscoGutierrezLo\Rebus\qa\Include\features\Labor\LaborHub\Coaching.feature">'
+            'L512</span>)</h3>',
             body,
         )
         self.assertIn(
@@ -2284,6 +2328,112 @@ class TestGlobalControlsAndBlockSync(IsolatedEnvironmentTestCase):
         self.assertEqual(md_engine.normalize_table_list_style("invalid"), "ul")
         self.assertEqual(md_engine.normalize_table_list_style(True), "ul")
         self.assertEqual(md_engine.normalize_table_list_style(None), "ul")
+
+
+class TestLocalLinksAndPopover(IsolatedEnvironmentTestCase):
+    """Test local file links, relative paths, app deep links, autolinks, and Zero-Bloatware injection."""
+
+    def test_relative_folders_extensionless_line_refs_and_sibling_html(self):
+        for text, expected_href in (
+            ("[Comp](./src/components)", "./src/components"),
+            ("[Make](Makefile)", "Makefile"),
+            ("[Readme](../README.md)", "../README.md"),
+            ("[Linea](src/app.py:42)", "src/app.py:42"),
+            ("[Guia](./otra-guia.html)", "./otra-guia.html"),
+            ("[IndexV2](./index-v2.html)", "./index-v2.html"),
+        ):
+            res = md_engine.inline_formatting(text)
+            self.assertIn('class="local-link local-link-relative"', res)
+            self.assertIn('data-local-kind="relative"', res)
+            self.assertIn(f'data-local-href="{expected_href}"', res)
+            self.assertNotIn("<a ", res)
+
+        # Catalog navigation links stay direct <a>
+        self.assertIn('<a href="./index.html">Catálogo</a>', md_engine.inline_formatting("[Catálogo](./index.html)"))
+        self.assertIn('<a href="./latest.html">Reciente</a>', md_engine.inline_formatting("[Reciente](./latest.html)"))
+        self.assertIn('<a href="index.html">Catálogo</a>', md_engine.inline_formatting("[Catálogo](index.html)"))
+
+    def test_app_deep_links_use_app_popover_metadata(self):
+        for label, uri in (
+            ("VS Code", "vscode://file/C:/repo/a.py"),
+            ("Obsidian", "obsidian://open?vault=notes"),
+            ("Slack", "slack://channel?team=T1&id=C1"),
+            ("Chat", "conversation://abc-123"),
+        ):
+            res = md_engine.inline_formatting(f"[{label}]({uri})")
+            self.assertIn('class="local-link local-link-app"', res)
+            self.assertIn('data-local-kind="app"', res)
+            self.assertIn(f'data-local-href="{uri.replace("&", "&amp;")}"', res)
+            self.assertIn(f">{label}</span>", res)
+
+    def test_tel_and_sms_are_direct_links_without_target_blank(self):
+        tel_res = md_engine.inline_formatting("[Llamar](tel:+525512345678)")
+        sms_res = md_engine.inline_formatting("[SMS](sms:+525512345678)")
+        self.assertEqual(tel_res, '<a href="tel:+525512345678">Llamar</a>')
+        self.assertEqual(sms_res, '<a href="sms:+525512345678">SMS</a>')
+
+    def test_angle_bracket_windows_path_with_spaces_and_title(self):
+        res = md_engine.inline_formatting(r'[Mi Doc](<C:\Mis Docs\manual v2.pdf> "Ver guía")')
+        self.assertIn('class="local-link local-link-file"', res)
+        self.assertIn('data-local-href="file:///C:/Mis%20Docs/manual%20v2.pdf"', res)
+        self.assertIn(r'data-local-path="C:\Mis Docs\manual v2.pdf"', res)
+        self.assertIn(r'data-local-copy="C:\Mis Docs\manual v2.pdf"', res)
+        self.assertIn('data-local-title="Ver guía"', res)
+        self.assertIn(">Mi Doc</span>", res)
+
+    def test_file_autolink_rendered_as_local_link_and_cleaned_for_toc(self):
+        res = md_engine.inline_formatting("Ver <file:///C:/repo/nota.txt> ahora")
+        self.assertIn('class="local-link local-link-file"', res)
+        self.assertIn('data-local-href="file:///C:/repo/nota.txt"', res)
+        self.assertIn(">file:///C:/repo/nota.txt</span>", res)
+        self.assertEqual(
+            md_engine.clean_markdown_inline("Ver <file:///C:/repo/nota.txt> ahora"),
+            "Ver file:///C:/repo/nota.txt ahora",
+        )
+
+    def test_inline_formatting_preserved_inside_local_links(self):
+        code_link = md_engine.inline_formatting("[`app.py`](file:///C:/repo/app.py)")
+        self.assertIn('<span class="local-link local-link-file"', code_link)
+        self.assertIn("><code>app.py</code></span>", code_link)
+
+        bold_link = md_engine.inline_formatting("[**README**](README.md)")
+        self.assertIn('<span class="local-link local-link-relative"', bold_link)
+        self.assertIn("><strong>README</strong></span>", bold_link)
+
+    def test_windows_image_path_normalized_to_file_uri(self):
+        res = md_engine.inline_formatting(r"![Arch](C:\imgs\arch diagram.png)")
+        self.assertIn('src="file:///C:/imgs/arch%20diagram.png"', res)
+        self.assertIn('alt="Arch"', res)
+
+    def test_zero_bloatware_conditional_injection_and_read_aloud_silence(self):
+        plain_parsed = md_engine.parse_markdown("# Sin Enlaces Locales\n\nVisita [Web](https://example.com).")
+        self.assertFalse(plain_parsed["has_local_links"])
+        plain_res = md_engine.convert_and_update_library(
+            "# Sin Enlaces Locales\n\nVisita [Web](https://example.com).",
+            str(self.test_root),
+        )
+        plain_html = Path(plain_res["file_path"]).read_text(encoding="utf-8")
+        self.assertNotIn("local-link-popover", plain_html)
+        self.assertNotIn(".local-link{", plain_html)
+
+        md_local = (
+            "# Con Enlace Local\n\n"
+            "Revisa [Coaching.feature](file:///C:/repo/Coaching.feature#L508-L541) para más detalles.\n"
+        )
+        local_parsed = md_engine.parse_markdown(md_local)
+        self.assertTrue(local_parsed["has_local_links"])
+        local_res = md_engine.convert_and_update_library(md_local, str(self.test_root), read_code_aloud=False)
+        local_html = Path(local_res["file_path"]).read_text(encoding="utf-8")
+        self.assertIn("local-link-popover", local_html)
+        self.assertIn(".local-link{", local_html)
+
+        inspector = _SilentZoneTextInspector()
+        inspector.feed(local_html)
+        prose = " ".join(inspector.zone_texts["main-prose"])
+        self.assertIn("Coaching.feature", prose)
+        self.assertNotIn("Archivo local", prose)
+        self.assertNotIn("es posible que el navegador", prose)
+        self.assertNotIn("Copiar ruta", prose)
 
 
 if __name__ == "__main__":
