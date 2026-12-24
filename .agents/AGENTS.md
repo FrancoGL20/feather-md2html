@@ -72,15 +72,15 @@ MarkdownToHTML_App/
 │       ├── icons.py           # Catálogo de iconos vectoriales SVG (alertas y barra de navegación)
 │       ├── loader.py          # Cargador con caché en memoria RAM para plantillas y runtimes offline
 │       ├── html/              # Plantillas estructurales HTML (document.html, catalog.html, latest_redirect.html)
-│       ├── styles/            # Hojas de estilo modulares (document.css, math.css, catalog.css)
-│       └── scripts/           # Controladores JS cliente (mermaid_client.js)
+│       ├── styles/            # Hojas de estilo modulares (document.css, code.css, table.css, mermaid.css, math.css, local_link.css, catalog.css)
+│       └── scripts/           # Controladores JS cliente (code_client.js, table_client.js, mermaid_client.js, local_link_client.js)
 │
 ├── ui/                        # Interfaz gráfica SPA modularizada (Volcanic Amber & Deep Obsidian)
 │   ├── index.html             # Estructura semántica HTML5
 │   ├── styles.css             # Sistema de diseño CSS3 y tokens Volcanic Amber
 │   └── app.js                 # Lógica reactiva cliente, Web Worker de latidos y comunicación API
 │
-├── tests/                     # Suite exhaustiva modular (237 tests con unittest nativo, zero-bloatware)
+├── tests/                     # Suite exhaustiva modular (306 tests con unittest nativo, zero-bloatware)
 │   ├── __init__.py            # Inicializador de paquete de pruebas
 │   ├── test_helpers.py        # Clases base aisladas en carpetas temporales y mocks
 │   ├── test_md_engine.py      # 127 tests: AST, llamadas, tablas, kbd, listas anidadas, code wrap, syntax lexer, slugify, mermaid, latex math, caché
@@ -90,7 +90,7 @@ MarkdownToHTML_App/
 │   ├── test_window_geometry.py# 9 tests: Dimensiones responsivas de pantalla escritorio vs laptop
 │   ├── test_config_and_history.py # 16 tests: Configuración, retención saneada, límite de 10 ítems, purga de fantasmas, recarga selectiva, concurrencia multi-hilo, recuperación desde config.json.bak y protección ante io_error
 │   ├── test_installer_and_distribution.py # 9 tests: Integridad del instalador, accesos directos y portabilidad
-│   └── test_security.py       # 6 tests: Traversal defense en /assets/, protección y XSS en código resaltado
+│   └── test_security.py       # 6 tests: Traversal defense en /assets/, protección, XSS en código resaltado, bloqueo de esquemas peligrosos (javascript:, vbscript:, data:, blob:) y escape de atributos (escape_attr)
 │
 ├── assets/
 │   ├── app_icon.ico           # Icono multi-resolución en formato nativo Windows ICO (256x256)
@@ -101,7 +101,7 @@ MarkdownToHTML_App/
 │
 ├── config.template.json       # Plantilla limpia rastreada en Git para inicialización
 ├── config.json                # Configuración persistente local (en .gitignore, aislada de Git)
-├── run_tests.py               # Ejecutor maestro de suite integral (237 tests)
+├── run_tests.py               # Ejecutor maestro de suite integral (306 tests)
 ├── verify_app.py              # Suite de pruebas de humo rápidas (10 checks automatizados)
 ├── run.bat                    # Lanzador rápido por lotes de Windows (1 clic)
 ├── instalar.bat               # Instalador nativo universal de 1 clic para Windows (%LOCALAPPDATA%, sin PowerShell)
@@ -190,7 +190,9 @@ El parser implementa un compilador de un solo paso que procesa el documento lín
    - Atajos de teclado `[[kbd:Ctrl+C]]` -> `<kbd>Ctrl+C</kbd>`.
    - Negrita `**` o `__`, cursiva `*` o `_`, tachado `~~`.
    - Enlaces intra-documento `[texto](#ancla)`: vinculados directamente con slugify al ID del encabezado sin recargar ni abrir nueva pestaña (`target="_self"` implícito).
-   - Enlaces externos `[texto](url)` con apertura segura (`target="_blank" rel="noopener noreferrer"`).
+   - Enlaces externos (`http://`, `https://`, `mailto:`, `www.`) con apertura segura (`target="_blank" rel="noopener noreferrer"`), y protocolos de comunicación directa (`tel:`, `sms:`) sin `target="_blank"`.
+   - **Enlaces locales, rutas relativas y deep links de aplicaciones (`local_link.css` + `local_link_client.js`):** Rutas absolutas (`file:///...`, `C:\...`, `\\servidor\...`), rutas relativas (archivos, carpetas, referencias `:línea`/`#L...` y `.html` hermanos), autolinks `<file://...>`, destinos CommonMark `<ruta con espacios>` y deep links aprobados (`vscode://`, `cursor://`, `obsidian://`, `slack://`, `msteams://`, `notion://`, `figma://`, `zoommtg://`, `ftp://`, `sftp://`, `conversation://`) se renderizan como `<span class="local-link ...">` con resaltado discontinuo y un único popover flotante superior (`#local-link-popover`, 100% silencioso para *Leer en voz alta* vía `aria-hidden="true"` + `.ui-text`) con enlace accionable, botón *Copiar ruta* y aviso contextual; inyección condicional Zero-Bloatware (`has_local_links`). El TOC lateral (`clean_markdown_inline`) conserva texto plano limpio.
+   - **Seguridad XSS en enlaces e imágenes:** Lista explícita de esquemas bloqueados (`javascript:`, `vbscript:`, `data:`, `blob:` y esquemas desconocidos no permitidos), normalización de imágenes locales Windows/UNC a `file://` y uso de `escape_attr()` en todos los atributos HTML.
    - Imágenes `![alt](url)` estilizadas con radios concéntricos.
    - Badges de estado automáticos: `[PASS]`, `[FAIL]`, `[WARN]`, `[INFO]`, `[OK]`, `[ERROR]`.
 8. **Diagramas Mermaid 100% Offline e Interactivos (`markdown_parser.py` + `templates/scripts/mermaid_client.js`):**
